@@ -25,6 +25,9 @@ import {
   Wallet,
 } from 'lucide-react'
 import { useApp, Avatar, Upload, Modal } from './ui'
+import { artworkPNG } from './images.mjs'
+import { exportFile, hasBridge, shareImage } from './platform.mjs'
+import { AddToCalendar } from './scheduling/shared'
 import { BookingDialog } from './Scheduling'
 import { ProjectShowcase } from './Community'
 import { ProjectDocuments } from './finance/commercial/index'
@@ -372,7 +375,7 @@ function Intake({ manual = false }) {
             Availability
             <input name="availability" placeholder="Weekday afternoons" maxLength={500} />
           </label>
-          <Upload value={image} onChange={setImage} label="Reference image" />
+          <Upload value={image} onChange={setImage} purpose="artwork" label="Reference image" />
           {manual && <Quote />}
           <small>
             {manual
@@ -569,6 +572,7 @@ function ActionModal({ p, type, item, close }) {
             <Upload
               value={image}
               onChange={setImage}
+              purpose={type === 'material' || type === 'complete' ? 'artwork' : undefined}
               label={
                 type === 'session'
                   ? 'Progress photo'
@@ -636,6 +640,7 @@ function Appointment({ p, item, show }) {
         {item.note && <p className="muted">{item.note}</p>}
         {item.status === 'scheduled' ? (
           <div className="row pj-wrap">
+            <AddToCalendar item={item} />
             {me.id === p.artist && p.status === 'active' && item.kind !== 'consult' && (
               <Open show={show} type="session" item={item} style="primary small">
                 Finish session
@@ -829,6 +834,38 @@ function Aftercare({ p, show }) {
   )
 }
 
+function ArtworkPreview({ item, close, caption }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [size, setSize] = useState('')
+  async function save(action) {
+    setError('')
+    setBusy(true)
+    try {
+      await action(await artworkPNG(item.image))
+    } catch (error) {
+      if (error.name !== 'AbortError') setError(error.name === 'NotAllowedError'
+        ? 'Sharing is unavailable. Save the PNG and share from Files.'
+        : error.message || 'Could not export the image. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <Modal title={kinds[item.kind]} onClose={close}>
+    <img className="pj-zoom" src={item.image} alt={item.note || kinds[item.kind]}
+      onLoad={({ currentTarget }) => setSize(`${currentTarget.naturalWidth} × ${currentTarget.naturalHeight} px`)} />
+    {caption && <p>{item.note}</p>}
+    <div className="row pj-wrap">
+      <button type="button" className="btn ghost small" disabled={busy} onClick={() => save(exportFile)}>Save PNG</button>
+      {(hasBridge() || globalThis.navigator?.canShare) &&
+        <button type="button" className="btn ghost small" disabled={busy} onClick={() => save(shareImage)}>Share PNG</button>}
+      <small>{size}</small>
+    </div>
+    <small>Import the PNG in Procreate. Saved copies are outside project privacy controls.</small>
+    {error && <p role="alert" className="error">{error}</p>}
+  </Modal>
+}
+
 function Artwork({ p, show }) {
   const { me } = useApp()
   const [zoom, setZoom] = useState(null)
@@ -864,11 +901,7 @@ function Artwork({ p, show }) {
           </div>
         ))}
       </div>
-      {zoom && (
-        <Modal title={kinds[zoom.kind]} onClose={() => setZoom(null)}>
-          <img className="pj-zoom" src={zoom.image} alt={zoom.note || kinds[zoom.kind]} />
-        </Modal>
-      )}
+      {zoom && <ArtworkPreview item={zoom} close={() => setZoom(null)} />}
     </div>
   )
 }
@@ -944,12 +977,7 @@ function Overview({ p, show }) {
             ))}
           </div>
         )}
-        {zoom && (
-          <Modal title={kinds[zoom.kind]} onClose={() => setZoom(null)}>
-            <img className="pj-zoom" src={zoom.image} alt={zoom.note || kinds[zoom.kind]} />
-            <p>{zoom.note}</p>
-          </Modal>
-        )}
+        {zoom && <ArtworkPreview item={zoom} close={() => setZoom(null)} caption />}
         <div className="pj-spec">
           {[
             ['Placement', p.placement],

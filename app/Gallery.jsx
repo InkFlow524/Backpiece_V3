@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { useApp, Modal, Byline, Follow, Avatar, Tabs, Empty, relative } from './ui'
 import { SafetyActions } from './Privacy'
+import { shareLink } from './platform.mjs'
 
 export function BoardForm({ post, board, done }) {
   const { act } = useApp()
@@ -125,11 +126,7 @@ export function Share({ path, title }) {
     const key = kind === 'profile' ? s.users.find((u) => u.id === id).handle : id
     const url = location.origin + (s.demo ? '/#' + path : `/share/${kind}/${key}`)
     try {
-      if (navigator.share) await navigator.share({ title, url })
-      else {
-        await navigator.clipboard.writeText(url)
-        toast('Link copied')
-      }
+      if (await shareLink(title, url) === 'copied') toast('Link copied')
     } catch (e) {
       if (e.name !== 'AbortError') set(url)
     }

@@ -15,7 +15,8 @@ import './scheduling.css'
 import { BookingDialog } from './scheduling/BookingDialog'
 import AvailabilityPanel from './scheduling/AvailabilityPanel'
 import AppointmentCard from './scheduling/AppointmentCard'
-import { bookable, calendarProjects, download, person, Segments } from './scheduling/shared'
+import { bookable, calendarProjects, person, Segments } from './scheduling/shared'
+import { exportCalendar } from './platform.mjs'
 import { prefsFor, weekRange } from './scheduling/prefs'
 import { localTime, shift } from '../lib/scheduling/time.mjs'
 
@@ -125,7 +126,7 @@ function Calendar({ zone, marker, focus, onFocus, view }) {
 }
 
 export default function Scheduling() {
-  const { s, me, id } = useApp()
+  const { s, me, id, toast } = useApp()
   const studio = me.role === 'studio'
   const artist = me.role === 'artist'
   const projects = useMemo(() => [...calendarProjects(s, me)].sort((a, b) => (b.updated || '').localeCompare(a.updated || '')), [s, me])
@@ -161,6 +162,13 @@ export default function Scheduling() {
     zone,
   )
   const exportable = projects.flatMap(p => p.appointments)
+  async function download() {
+    try {
+      await exportCalendar(exportable)
+    } catch (error) {
+      if (error.name !== 'AbortError') toast('Could not export the calendar. Try adding a single visit.')
+    }
+  }
   function openBook(project, item, date = focus) {
     setDialog({ project: project || projects.find(p => p.id === projectId), item, date })
   }
@@ -225,7 +233,7 @@ export default function Scheduling() {
             </div>
             <div className="row sc-toolbar-actions wrap">
               {exportable.some(a => a.status === 'scheduled') && (
-                <button type="button" className="btn ghost small" onClick={() => download(exportable)} title="One-time download only. Does not sync or write to external calendars.">
+                <button type="button" className="btn ghost small" onClick={download} title="One-time download only. Does not sync or write to external calendars.">
                   <Download size={15} /> Export .ics
                 </button>
               )}

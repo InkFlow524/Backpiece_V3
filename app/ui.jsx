@@ -1,6 +1,7 @@
 'use client'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { BadgeCheck, ImagePlus, X, LoaderCircle, Check } from 'lucide-react'
+import { prepareUpload } from './images.mjs'
 
 export const AppContext = createContext(null)
 export const useApp = () => useContext(AppContext)
@@ -88,41 +89,31 @@ export function Modal({ title, onClose, children }) {
     </dialog>
   )
 }
-async function scale(file) {
-  if (file.size > 25000000) throw Error('Choose a photo under 25 MB.')
-  const bitmap = await createImageBitmap(file)
-  const canvas = document.createElement('canvas')
-  const ratio = Math.min(1, 1950 / Math.max(bitmap.width, bitmap.height))
-  canvas.width = Math.max(1, Math.round(bitmap.width * ratio))
-  canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  bitmap.close()
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(Error('Unsupported photo.'))), 'image/jpeg', 0.9),
-  )
-}
 export function Upload({ value, onChange, label = 'Add a photo', purpose, onBusy }) {
-  const { act, toast, me } = useApp()
+  const { act, me } = useApp()
   const [loading, set] = useState(false)
+  const [error, setError] = useState('')
   async function upload(file) {
     if (!file) return
+    setError('')
     set(true)
     onBusy?.(true)
     try {
       const data = new FormData()
-      data.append('file', await scale(file), 'image.jpg')
+      const image = await prepareUpload(file, purpose === 'artwork')
+      data.append('file', image, `image.${image.type.slice(6)}`)
       data.append('actor', me.id)
-      if (purpose === 'receipt') data.append('purpose', purpose)
-      const result = await act('upload', data)
+      if (purpose) data.append('purpose', purpose)
+      const result = await act('upload', data, setError)
       if (result) onChange(result.src)
     } catch (e) {
-      toast(e.name === 'InvalidStateError' ? 'Choose a JPEG, PNG or WebP image.' : e.message)
+      setError(e.message || 'Could not read this image. Try a smaller JPEG or PNG.')
     } finally {
       set(false)
       onBusy?.(false)
     }
   }
-  return (
+  return <>
     <div className={'upload ' + (value ? 'filled' : '')}>
       <label>
         {value && <img src={value} alt={label} />}
@@ -133,7 +124,7 @@ export function Upload({ value, onChange, label = 'Add a photo', purpose, onBusy
         <input
           type="file"
           disabled={loading}
-          accept="image/jpeg,image/png,image/webp,image/avif,image/heic"
+          accept="image/*"
           onChange={(e) => {
             upload(e.target.files[0])
             e.target.value = ''
@@ -141,12 +132,17 @@ export function Upload({ value, onChange, label = 'Add a photo', purpose, onBusy
         />
       </label>
       {value && (
-        <button className="icon-btn" type="button" aria-label="Remove photo" onClick={() => onChange('')}>
+        <button className="icon-btn" type="button" disabled={loading} aria-label="Remove photo" onClick={() => onChange('')}>
           <X size={18} />
         </button>
       )}
     </div>
-  )
+    {purpose === 'artwork' && <small>
+      Choose Photos, camera or Files. From Procreate, share a PNG or JPEG (up to 25 MB).
+      Images may be resized to fit 4096 px and 3 MB. Keep your original layers.
+    </small>}
+    {error && <p className="error" role="alert">{error}</p>}
+  </>
 }
 export function Tabs({ options, value, onChange }) {
   return (
