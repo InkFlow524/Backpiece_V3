@@ -1,3 +1,5 @@
+import { localTime, shift, weekdayIndex } from '../../lib/scheduling/time.mjs'
+
 // Client-safe defaults mirror lib/scheduling/rules.mjs legacy hours.
 const service = { auto: true, min: 15, max: 720, before: 0, after: 0 }
 const legacyWeek = Array.from({ length: 7 }, (_, weekday) => ({
@@ -22,19 +24,26 @@ export function prefsFor(settings, artistId) {
   )
 }
 
-export function weekdayIndex(date, zone) {
-  const label = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short' }).format(
-    new Date(`${date}T12:00:00Z`),
-  )
-  return { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[label]
+export function weekRange(focus) {
+  const start = shift(focus, -weekdayIndex(focus))
+  return { start, end: shift(start, 6) }
 }
 
-export function weekRange(focus, zone) {
-  const start = shiftDate(focus, -weekdayIndex(focus, zone))
-  return { start, end: shiftDate(start, 6) }
-}
-
-export function shiftDate(date, days) {
-  const base = Date.parse(`${date}T12:00:00Z`)
-  return new Date(base + days * 86400000).toISOString().slice(0, 10)
+// Calendar labels, range filters and visit cards all use the same artist-local day.
+export function calendarEntries(projects, settings, { focus, view, history, kindFilter }) {
+  const rows = []
+  const week = view === 'week' && weekRange(focus)
+  for (const project of projects) {
+    const zone = prefsFor(settings, project.artist).zone
+    for (const item of project.appointments) {
+      const reserved = ['scheduled', 'pending'].includes(item.status)
+      if (history ? reserved : !reserved) continue
+      if (kindFilter !== 'all' && (item.kind || 'tattoo') !== kindFilter) continue
+      const day = localTime(item.start, zone).date
+      if (view === 'day' && day !== focus) continue
+      if (week && (day < week.start || day > week.end)) continue
+      rows.push({ item, project, zone, day })
+    }
+  }
+  return rows.sort((a, b) => (history ? -1 : 1) * (Date.parse(a.item.start) - Date.parse(b.item.start)))
 }

@@ -1,11 +1,12 @@
 'use client'
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { shift } from '../../lib/scheduling/time.mjs'
+import { localTime, shift } from '../../lib/scheduling/time.mjs'
 import { useSubmission } from './shared'
 
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const kinds = [['both', 'All visits'], ['tattoo', 'Tattoo'], ['consult', 'Consultation']]
+const exceptionHours = { start: '12:00', end: '14:00', kind: 'both' }
 const types = [
   ['available', 'Extra hours'],
   ['guest', 'Guest appearance'],
@@ -48,7 +49,6 @@ function ServiceFields({ label, value, change }) {
 export default function AvailabilityPanel({ prefs }) {
   const { run, busy, error } = useSubmission()
   const [draft, setDraft] = useState(() => structuredClone(prefs))
-  const today = new Date().toISOString().slice(0, 10)
   function save(e) {
     e.preventDefault()
     run('schedule.settings', { settings: draft })
@@ -56,7 +56,16 @@ export default function AvailabilityPanel({ prefs }) {
   function weekly(row = { weekday: 1, start: '11:00', end: '18:00', kind: 'both' }) {
     setDraft({ ...draft, weekly: [...draft.weekly, row] })
   }
-  function exception(row = { from: shift(today, 7), to: shift(today, 7), type: 'blocked', start: '12:00', end: '14:00', kind: 'both' }) {
+  function exception() {
+    let today
+    try {
+      today = localTime(Date.now(), draft.zone).date
+    } catch {
+      // The zone may be incomplete while editing. Save still validates it.
+      today = localTime(Date.now(), prefs.zone).date
+    }
+    const from = shift(today, 7)
+    const row = { from, to: from, type: 'blocked', ...exceptionHours }
     setDraft({ ...draft, exceptions: [...draft.exceptions, row] })
   }
   return (
@@ -172,7 +181,7 @@ export default function AvailabilityPanel({ prefs }) {
               Type
               <select value={row.type} onChange={e => {
                 const exceptions = draft.exceptions.slice()
-                exceptions[i] = { ...row, type: e.target.value }
+                exceptions[i] = { ...exceptionHours, ...row, type: e.target.value }
                 setDraft({ ...draft, exceptions })
               }}>
                 {types.map(([key, title]) => (

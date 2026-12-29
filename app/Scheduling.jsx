@@ -15,9 +15,9 @@ import './scheduling.css'
 import { BookingDialog } from './scheduling/BookingDialog'
 import AvailabilityPanel from './scheduling/AvailabilityPanel'
 import AppointmentCard from './scheduling/AppointmentCard'
-import { bookable, calendarProjects, download, person, Segments } from './scheduling/shared'
-import { prefsFor, weekRange } from './scheduling/prefs'
-import { localTime, shift } from '../lib/scheduling/time.mjs'
+import { bookable, calendarProjects, download, person, Segments, useSubmission } from './scheduling/shared'
+import { calendarEntries, prefsFor, weekRange } from './scheduling/prefs'
+import { localTime, shift, shiftMonth } from '../lib/scheduling/time.mjs'
 
 export { BookingDialog } from './scheduling/BookingDialog'
 
@@ -50,10 +50,55 @@ function monthGrid(month) {
   return { label, cells }
 }
 
-function eventsByDay(items, zone) {
+function CollectorWaitlist() {
+  const { s } = useApp()
+  const { run, busy, error } = useSubmission()
+  const joined = s.scheduling.waitlist
+  const artists = s.users.filter(u => u.role === 'artist' && !u.unavailable && !joined.some(row => row.owner === u.id))
+  function join(e) {
+    e.preventDefault()
+    const form = e.currentTarget
+    run('schedule.join', Object.fromEntries(new FormData(form)), () => form.reset())
+  }
+  if (!artists.length && !joined.length) return null
+  return (
+    <details className="panel">
+      <summary>Artist waitlists{joined.length ? ` · ${joined.length}` : ''}</summary>
+      <div className="stack">
+        {joined.map(row => (
+          <div className="between wrap" key={row.id}>
+            <div>
+              <strong>{person(s, row.owner)?.name}</strong>
+              <p className="muted">{row.text}</p>
+            </div>
+            <button type="button" className="btn small ghost" disabled={busy}
+              onClick={() => run('schedule.leave', { id: row.id })}>Leave waitlist</button>
+          </div>
+        ))}
+        {!!artists.length && (
+          <form className="stack sc-form" onSubmit={join}>
+            <label>Artist
+              <select name="artist" required defaultValue="">
+                <option value="">Choose an artist</option>
+                {artists.map(u => <option value={u.id} key={u.id}>{u.name} · @{u.handle}</option>)}
+              </select>
+            </label>
+            <label>Availability to share with the artist
+              <textarea name="text" maxLength={400} rows={2} required />
+            </label>
+            <small>Joining doesn’t reserve a time. A confirmed tattoo booking removes you from that artist’s waitlist.</small>
+            <button className="btn small" disabled={busy}>Join waitlist</button>
+          </form>
+        )}
+        {error}
+      </div>
+    </details>
+  )
+}
+
+function eventsByDay(entries) {
   const map = new Map()
-  for (const item of items) {
-    const day = localTime(item.start, zone).date
+  for (const { day } of entries) {
     map.set(day, (map.get(day) || 0) + 1)
   }
   return map
@@ -64,12 +109,9 @@ function Calendar({ zone, marker, focus, onFocus, view }) {
   const month = focus.slice(0, 7)
   const { label, cells } = monthGrid(month)
   function move(delta) {
-    const base = new Date(`${focus}T12:00:00Z`)
-    if (view === 'month') base.setUTCMonth(base.getUTCMonth() + delta)
-    else base.setUTCDate(base.getUTCDate() + delta * (view === 'week' ? 7 : 1))
-    onFocus(base.toISOString().slice(0, 10))
+    onFocus(view === 'month' ? shiftMonth(focus, delta) : shift(focus, delta * (view === 'week' ? 7 : 1)))
   }
-  const { start: weekStart } = weekRange(focus, zone)
+  const { start: weekStart } = weekRange(focus)
   const weekDays = Array.from({ length: 7 }, (_, i) => shift(weekStart, i))
   return (
     <section className="panel sc-calendar">
@@ -129,40 +171,24 @@ export default function Scheduling() {
   const studio = me.role === 'studio'
   const artist = me.role === 'artist'
   const projects = useMemo(() => [...calendarProjects(s, me)].sort((a, b) => (b.updated || '').localeCompare(a.updated || '')), [s, me])
-  const zone = artist ? s.scheduling.settings[me.id]?.zone || 'America/Denver' : s.scheduling.settings[projects[0]?.artist]?.zone || 'America/Denver'
+  const [projectId, setProjectId] = useState(id || projects.find(bookable)?.id || '')
+  const selected = projects.find(p => p.id === projectId && bookable(p)) ?? projects.find(bookable)
+  const zone = prefsFor(s.scheduling.settings, artist ? me.id : selected?.artist ?? projects[0]?.artist).zone
   const [history, setHistory] = useState(false)
   const [view, setView] = useState('month')
   const [focus, setFocus] = useState(() => localTime(Date.now(), zone).date)
-  const [projectId, setProjectId] = useState(id || projects.find(bookable)?.id || '')
   const [dialog, setDialog] = useState(null)
   const [panel, setPanel] = useState('calendar')
   const [kindFilter, setKindFilter] = useState('all')
   const prefs = artist ? prefsFor(s.scheduling?.settings, me.id) : null
-  const entries = useMemo(() => {
-    const rows = []
-    for (const p of projects) {
-      for (const item of p.appointments) {
-        const keep = history ? !['scheduled', 'pending'].includes(item.status) : ['scheduled', 'pending'].includes(item.status)
-        if (!keep) continue
-        if (kindFilter !== 'all' && (item.kind || 'tattoo') !== kindFilter) continue
-        if (view === 'day' && localTime(item.start, zone).date !== focus) continue
-        if (view === 'week') {
-          const { start, end } = weekRange(focus, zone)
-          const day = localTime(item.start, zone).date
-          if (day < start || day > end) continue
-        }
-        rows.push({ item, project: p })
-      }
-    }
-    return rows.sort((a, b) => (history ? -1 : 1) * a.item.start.localeCompare(b.item.start))
-  }, [projects, history, view, focus, zone, kindFilter])
-  const markers = eventsByDay(
-    entries.map(e => e.item),
-    zone,
+  const entries = useMemo(
+    () => calendarEntries(projects, s.scheduling.settings, { history, view, focus, kindFilter }),
+    [projects, s.scheduling.settings, history, view, focus, kindFilter],
   )
+  const markers = eventsByDay(entries)
   const exportable = projects.flatMap(p => p.appointments)
   function openBook(project, item, date = focus) {
-    setDialog({ project: project || projects.find(p => p.id === projectId), item, date })
+    setDialog({ project: project || selected, item, date })
   }
 
   return (
@@ -231,30 +257,31 @@ export default function Scheduling() {
               )}
               {!studio && projects.some(bookable) && (
                 <>
-                  <select aria-label="Project to book" value={projectId} onChange={e => setProjectId(e.target.value)}>
+                  <select aria-label="Project to book" value={selected?.id} onChange={e => setProjectId(e.target.value)}>
                     {projects.filter(bookable).map(p => (
                       <option key={p.id} value={p.id}>
                         {[p.title, person(s, me.role === 'collector' ? p.artist : p.collector)?.name].filter(Boolean).join(' · ')}
                       </option>
                     ))}
                   </select>
-                  <button type="button" className="btn primary" onClick={() => openBook(projects.find(p => p.id === projectId), null)}>
+                  <button type="button" className="btn primary" onClick={() => openBook()}>
                     <CalendarPlus size={16} /> Book appointment
                   </button>
                 </>
               )}
             </div>
           </div>
+          {me.role === 'collector' && <CollectorWaitlist />}
           <Calendar zone={zone} marker={markers} focus={focus} onFocus={setFocus} view={view} />
           <section className="stack sc-list">
             {entries.length ? (
-              entries.map(({ item, project }) => (
+              entries.map(({ item, project, zone }) => (
                 <AppointmentCard key={item.id} item={item} project={project} zone={zone} onBook={openBook} />
               ))
             ) : (
               <Empty title={history ? 'No past appointments' : 'Nothing scheduled'}>
                 {!history && !studio && projects.some(bookable) && (
-                  <button type="button" className="btn" onClick={() => openBook(projects.find(p => p.id === projectId) || projects.find(bookable))}>
+                  <button type="button" className="btn" onClick={() => openBook()}>
                     Book appointment
                   </button>
                 )}

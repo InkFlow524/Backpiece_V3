@@ -133,7 +133,9 @@ test('view hides private availability and enforces project closure guards', () =
   assert.equal(viewProjects(s, user('collector')).projects.length, 2)
 })
 
-test('settings revision conflicts and DST folds are surfaced', () => {
+test('settings revision conflicts and DST folds are surfaced', (t) => {
+  // Seeded visit is five days later; keep it inside the Sunday hours below.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-03T18:00:00Z') })
   const { s, schedule, unchanged } = fixture()
   schedule('artist', 'schedule.settings', {
     settings: {
