@@ -201,6 +201,34 @@
   margin-inline: auto;
   display: grid;
   gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pj-consult-artist {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  gap: 8px;
+}
+.pj-consult-artist summary {
+  padding: 10px 0;
+}
+.pj-consult-artist p {
+  font-size: 13px;
+}
+@media (min-width: 1010px) {
+  .pj-consult {
+    width: min(100%, 920px);
+  }
+  .pj-consult > .panel {
+    display: grid;
+    grid-template-columns: minmax(190px, 30%) minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+  .pj-consult-artist {
+    border: 0;
+    position: sticky;
+    top: calc(var(--top) + 18px);
+  }
 }
 .pj-pair,
 .pj-spec,
@@ -406,9 +434,14 @@
   object-fit: cover;
   border-radius: 10px;
 }
+.modal:has(.pj-zoom) {
+  width: min(100%, 1140px);
+  max-width: calc(100% - var(--safe-left) - var(--safe-right));
+  margin-inline: auto;
+}
 .pj-zoom {
   width: 100%;
-  max-height: 68vh;
+  max-height: max(180px, calc(88dvh - 150px));
   object-fit: contain;
 }
 .pj-message {
@@ -422,10 +455,26 @@
   align-self: flex-end;
   background: #30231f;
 }
-.pj-message img {
+.pj-message > button img {
   width: min(250px, 100%);
   border-radius: 8px;
   margin-top: 8px;
+}
+@media (max-width: 950px), (any-pointer: coarse) {
+  .pj-filters button, .pj-person, .pj-root button.row.muted,
+  .pj-root summary, .pj-root .pj-form > .btn, .pj-intake > button {
+    min-height: 44px;
+  }
+  .pj-layout .pj-nav {
+    flex-wrap: wrap;
+    gap: 0 16px;
+  }
+  .pj-layout .pj-nav button {
+    padding-block: 11px;
+  }
+  .pj-actions:empty {
+    display: none;
+  }
 }
 @media (max-width: 950px) {
   .pj-layout,
@@ -452,7 +501,7 @@
     max-width: none;
   }
   .pj-nav {
-    gap: 16px;
+    gap: 14px;
   }
   .pj-nav button svg {
     display: none;
@@ -478,10 +527,28 @@
   .pj-pair {
     gap: 12px;
   }
+  .pj-art {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+  .pj-art > div:only-child {
+    grid-column: 1 / -1;
+  }
+  .pj-lead .pj-actions {
+    width: 100%;
+  }
+  .pj-lead .pj-actions .btn {
+    flex: auto;
+  }
   .pj-schedule .pj-appointment {
     order: 2;
   }
   .pj-metrics dd {
     font-size: 21px;
+  }
+}
+@media (max-width: 380px) {
+  .pj-intake .pj-pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

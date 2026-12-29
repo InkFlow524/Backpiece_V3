@@ -97,6 +97,9 @@ function Calendar({ zone, marker, focus, onFocus, view }) {
                 <button
                   key={date}
                   type="button"
+                  aria-label={`${date}${count ? ` · ${count} visits` : ''}`}
+                  aria-pressed={date === focus}
+                  aria-current={date === today ? 'date' : undefined}
                   className={['sc-day', date === today && 'sc-today', date === focus && 'sc-focus', !inMonth && 'sc-out'].filter(Boolean).join(' ')}
                   onClick={() => onFocus(date)}
                 >
@@ -111,7 +114,8 @@ function Calendar({ zone, marker, focus, onFocus, view }) {
       {view === 'week' && (
         <div className="sc-week-strip">
           {weekDays.map(date => (
-            <button key={date} type="button" className={date === focus ? 'sc-focus' : ''} onClick={() => onFocus(date)}>
+            <button key={date} type="button" aria-label={date} aria-pressed={date === focus}
+              className={date === focus ? 'sc-focus' : ''} onClick={() => onFocus(date)}>
               <small>{new Date(`${date}T12:00:00Z`).toLocaleString('en-US', { weekday: 'short', timeZone: 'UTC' })}</small>
               <strong>{date.slice(8)}</strong>
               {(marker.get(date) || 0) > 0 && <i />}

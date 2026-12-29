@@ -25,6 +25,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { useApp, Avatar, Upload, Modal } from './ui'
+import { Attachment } from './ArtworkViewer'
 import { BookingDialog } from './Scheduling'
 import { ProjectShowcase } from './Community'
 import { ProjectDocuments } from './finance/commercial/index'
@@ -295,7 +296,7 @@ function Intake({ manual = false }) {
       </Empty>
     )
   return (
-    <div className="pj-intake">
+    <div className={manual ? 'pj-intake' : 'pj-intake pj-consult'}>
       <LinkButton to={manual ? 'projects' : `profile/${artist.id}`} className="row muted">
         <ArrowLeft size={16} />
         {manual ? 'Projects' : 'Artist profile'}
@@ -303,13 +304,21 @@ function Intake({ manual = false }) {
       <h1>{manual ? 'New project' : 'Request a consultation'}</h1>
       <div className="panel stack">
         {!manual && (
-          <Person
-            id={id}
-            detail={[artist.location, artist.rate && `${money(artist.rate)}/hour`]
-              .filter(Boolean)
-              .join(' · ')}
-            size={50}
-          />
+          <aside className="stack pj-consult-artist">
+            <Person
+              id={id}
+              detail={[artist.location, artist.rate && `${money(artist.rate)}/hour`]
+                .filter(Boolean)
+                .join(' · ')}
+              size={50}
+            />
+            {artist.policies && (
+              <details>
+                <summary>Booking policies</summary>
+                <p>{artist.policies}</p>
+              </details>
+            )}
+          </aside>
         )}
         <Form
           type={manual ? 'create' : 'consult'}
@@ -364,7 +373,7 @@ function Intake({ manual = false }) {
             {!manual && (
               <label>
                 Budget ($)
-                <input type="number" name="budget" min="0" step=".01" max="1000000" placeholder="Optional" />
+                <input type="number" name="budget" inputMode="decimal" min="0" step=".01" max="1000000" placeholder="Optional" />
               </label>
             )}
           </div>
@@ -886,7 +895,7 @@ function Conversation({ p }) {
           <small>
             {s.users.find((u) => u.id === m.from)?.name} · {date(m.created, true)}
           </small>
-          {m.image && <img src={m.image} alt="Message attachment" />}
+          {m.image && <Attachment src={m.image} />}
           <p>{m.text}</p>
         </div>
       ))}
@@ -1120,7 +1129,7 @@ function Detail({ p, show }) {
         <div className="stack">
           <div className="pj-nav">
             {tabs.map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={t === current ? 'pj-selected' : ''}>
+              <button key={t} onClick={() => setTab(t)} aria-pressed={t === current} className={t === current ? 'pj-selected' : ''}>
                 {t}
               </button>
             ))}
