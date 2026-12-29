@@ -30,7 +30,7 @@ import { AppContext, Avatar, Modal, Tabs, useApp } from './ui'
 import useSessionRefresh from './useSessionRefresh'
 import dynamic from 'next/dynamic'
 import Wordmark from './Wordmark'
-import Privacy, { InviteField } from './Privacy'
+import Privacy, { InfoLinks, InviteField } from './Privacy'
 import Gallery from './Gallery'
 import Social from './Social'
 import useKeyboardViewport from './useKeyboardViewport'
@@ -106,6 +106,7 @@ function Account({ close }) {
   }
   return (
     <Modal title={s.demo ? 'Explore Backpiece' : 'Your account'} onClose={close}>
+      <InfoLinks />
       {!s.demo ? (
         <div className="stack">
           <div className="row">
@@ -141,8 +142,8 @@ function Account({ close }) {
           {mode === 'Demo' ? (
             <>
               <p className="muted">
-                Try each side of the same booking. Your demo is private to this browser and separate from
-                registered accounts.
+                Try each side of the same booking. Your demo is saved on the server for this browser,
+                separate from registered accounts. Use fictional data only.
               </p>
               {Object.keys(roles).map((role) => {
                 const user = s.users.find((u) => u.id === role)
