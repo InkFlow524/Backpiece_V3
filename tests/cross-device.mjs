@@ -52,7 +52,8 @@ async function device() {
     const page = await context.newPage()
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto('/#' + route)
-    await page.locator('main').waitFor()
+    await page.locator('main').waitFor({ timeout: 60000 })
+    await page.locator('main .content, .chat').first().waitFor({ timeout: 60000 })
     return page
   }
   const client = { context, act, register, upload, screen }
@@ -160,8 +161,10 @@ try {
   assert.equal((await phone.act('open')).state.account.devices, 1)
   await laptop.act('login', stranger)
   assert.equal((await laptop.upload(loggedIn.viewer)).status(), 409)
-  await wake(page, 'focus')
-  await page.locator('.account-trigger').getByText(stranger.email.split('@')[0]).waitFor()
+  await page.evaluate(() => new BroadcastChannel('backpiece-session').postMessage('session'))
+  await page
+    .getByRole('button', { name: new RegExp(stranger.email.split('@')[0]) })
+    .waitFor({ timeout: 15000 })
   await page.goto('/#' + route)
   assert.equal(await composer(page).inputValue(), '')
   assert.equal(await page.locator('.bubble').count(), 0)

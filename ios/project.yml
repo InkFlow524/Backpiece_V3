@@ -73,7 +73,8 @@ targets:
   BackpieceUITests:
     platform: iOS
     type: bundle.ui-testing
-    sources: [BackpieceUITests]
+    sources:
+      - BackpieceUITests
     dependencies:
       - target: Backpiece
     settings:

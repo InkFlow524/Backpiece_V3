@@ -1,10 +1,10 @@
 'use client'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, ImagePlus, X, LoaderCircle, Check } from 'lucide-react'
 import { prepareUpload } from './images.mjs'
 
-export const AppContext = createContext(null)
-export const useApp = () => useContext(AppContext)
+import { AppContext, useApp } from './context.jsx'
+export { AppContext, useApp }
 export function Avatar({ user, size = 40 }) {
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.35 }}>

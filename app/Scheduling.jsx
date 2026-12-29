@@ -54,7 +54,6 @@ function monthGrid(month) {
 function CollectorWaitlist() {
   const { s, me } = useApp()
   const { run, busy, error } = useSubmission()
-  if (me.role !== 'collector') return null
   const joined = s.scheduling?.waitlist ?? []
   const artists = (s.users ?? []).filter(
     (u) => u.role === 'artist' && !u.unavailable && !joined.some((row) => row.owner === u.id),
@@ -64,12 +63,11 @@ function CollectorWaitlist() {
     const form = e.currentTarget
     run('schedule.join', Object.fromEntries(new FormData(form)), () => form.reset())
   }
-  if (!artists.length && !joined.length) return null
   return (
     <details className="panel">
       <summary>Artist waitlists{joined.length ? ` · ${joined.length}` : ''}</summary>
       <div className="stack">
-        {joined.map(row => (
+        {joined.map((row) => (
           <div className="between wrap" key={row.id}>
             <div>
               <strong>{person(s, row.owner)?.name}</strong>
@@ -79,12 +77,15 @@ function CollectorWaitlist() {
               onClick={() => run('schedule.leave', { id: row.id })}>Leave waitlist</button>
           </div>
         ))}
+        {!artists.length && !joined.length && (
+          <p className="muted">No artist waitlists are open right now.</p>
+        )}
         {!!artists.length && (
           <form className="stack sc-form" onSubmit={join}>
             <label>Artist
               <select name="artist" required defaultValue="">
                 <option value="">Choose an artist</option>
-                {artists.map(u => <option value={u.id} key={u.id}>{u.name} · @{u.handle}</option>)}
+                {artists.map((u) => <option value={u.id} key={u.id}>{u.name} · @{u.handle}</option>)}
               </select>
             </label>
             <label>Availability to share with the artist
@@ -209,6 +210,7 @@ export default function Scheduling() {
   return (
     <div className="sc-root stack">
       {!studio && <Nav />}
+      {!artist && !studio && <CollectorWaitlist />}
       <header className="between sc-head wrap">
         <div>
           <h1>Schedule</h1>
@@ -286,7 +288,6 @@ export default function Scheduling() {
               )}
             </div>
           </div>
-          {me.role === 'collector' && <CollectorWaitlist />}
           <Calendar zone={zone} marker={markers} focus={focus} onFocus={setFocus} view={view} />
           <section className="stack sc-list">
             {entries.length ? (

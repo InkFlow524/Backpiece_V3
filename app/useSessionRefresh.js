@@ -52,14 +52,19 @@ export default function useSessionRefresh(toast, resetPage) {
       }
       sync.revision = data.revision
       if (data.unchanged) return
-      if (sync.viewer && sync.viewer !== data.viewer) {
+      const priorViewer = sync.viewer
+      if (priorViewer && data.viewer && priorViewer !== data.viewer) {
         sync.retry = null
-        if (reading) resetPage()
-        else sync.channel?.postMessage('session')
+        if (reading) {
+          resetPage()
+          return null
+        }
+        sync.channel?.postMessage('session')
       }
       sync.viewer = data.viewer
       setSnapshot({ state: data.state, viewer: data.viewer })
       setError('')
+      if (!reading && priorViewer !== data.viewer) sync.channel?.postMessage('session')
       if (data.result.message) toast(data.result.message)
       return data.result
     } catch (e) {
@@ -91,6 +96,7 @@ export default function useSessionRefresh(toast, resetPage) {
     sync.serial++
     sync.read?.abort()
     sync.read = sync.retry = sync.viewer = sync.revision = undefined
+    sync.writing = sync.pending = false
     setSnapshot(null)
     resetPage()
     refresh()

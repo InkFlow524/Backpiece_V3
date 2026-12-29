@@ -12,6 +12,7 @@
 		598958DFF458505FE7CE32D3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6761976A5E5CFB061A9F4ACD /* Assets.xcassets */; };
 		8ED57E091C374DB4C8C281FB /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF6602EE5470955ACDED1C18 /* AppDelegate.swift */; };
 		957158F435299671D33EF17B /* PushRegistration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5B7A1C1A032C0A2E30B6EE /* PushRegistration.swift */; };
+		A353822210C70661FCACA598 /* BackpieceJourneyUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 969091BE2D4049FA36C4A368 /* BackpieceJourneyUITests.swift */; };
 		B451AD429B602AC52885D866 /* Origin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2938D56B5BCD2DEA58688C6C /* Origin.swift */; };
 		C0DFE2BC5A381852D5840C26 /* BackpieceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1809F35560E774A756E8173E /* BackpieceTests.swift */; };
 		C7577D23B6287B2D1AE1CB6F /* BrowserController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC2653B341D65C4088910D4 /* BrowserController.swift */; };
@@ -50,6 +51,7 @@
 		77E205327F7DF0E469FAB40D /* BackpieceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackpieceUITests.swift; sourceTree = "<group>"; };
 		7A5B7A1C1A032C0A2E30B6EE /* PushRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRegistration.swift; sourceTree = "<group>"; };
 		7EC2653B341D65C4088910D4 /* BrowserController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserController.swift; sourceTree = "<group>"; };
+		969091BE2D4049FA36C4A368 /* BackpieceJourneyUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackpieceJourneyUITests.swift; sourceTree = "<group>"; };
 		CF6602EE5470955ACDED1C18 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		CF96A38A7052A3A4D80F4F3A /* Backpiece.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Backpiece.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DD087DF4D9A5974D599621BE /* BackpieceUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BackpieceUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -87,6 +89,7 @@
 		585873F1A600C7637536C26A /* BackpieceUITests */ = {
 			isa = PBXGroup;
 			children = (
+				969091BE2D4049FA36C4A368 /* BackpieceJourneyUITests.swift */,
 				77E205327F7DF0E469FAB40D /* BackpieceUITests.swift */,
 			);
 			path = BackpieceUITests;
@@ -229,6 +232,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A353822210C70661FCACA598 /* BackpieceJourneyUITests.swift in Sources */,
 				D393138A52D931A75157DDF9 /* BackpieceUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

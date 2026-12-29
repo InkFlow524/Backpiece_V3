@@ -35,6 +35,7 @@ import Privacy, { InfoLinks, InviteField } from './Privacy'
 import Gallery from './Gallery'
 import Social from './Social'
 import useKeyboardViewport from './useKeyboardViewport'
+import Scheduling from './Scheduling'
 const loading = () => (
   <p className="muted" role="status">
     Loading…
@@ -43,7 +44,6 @@ const loading = () => (
 const Projects = dynamic(() => import('./Projects'), { loading })
 const Business = dynamic(() => import('./Business'), { loading })
 const Finance = dynamic(() => import('./Finance'), { loading })
-const Scheduling = dynamic(() => import('./Scheduling'), { loading })
 const Notifications = dynamic(() => import('./Notifications'), { loading })
 const Payments = dynamic(() => import('./payments/Payments'), { loading })
 const homeFor = (role) => (role === 'collector' ? 'feed' : 'workspace')
@@ -294,7 +294,13 @@ function Nav({ sheet = false }) {
           <Settings size={20} />
           Settings
         </button>
-        <button className="row account-trigger" onClick={() => open('account')} aria-label="Your account">
+        <button
+          className="row account-trigger"
+          onClick={() => open('account')}
+          aria-label={
+            s.demo ? `Demo · ${roles[me.role]}` : `${me.name} · ${roles[me.role]}`
+          }
+        >
           <Avatar user={me} size={38} />
           <span>
             <strong>{me.name}</strong>
@@ -370,7 +376,7 @@ function Header() {
         <div className="bar-actions row">
           {s.demo && (
             <button className="demo-pill row mobile" onClick={() => open('account')}>
-              Demo
+              Demo · {roles[me.role]}
               <ChevronDown size={13} />
             </button>
           )}
@@ -488,7 +494,7 @@ export default function Page() {
   }, [])
   if (!s)
     return (
-      <div className="splash stack">
+      <main className="splash stack">
         <Wordmark variant="auth" />
         {error ? (
           <>
@@ -500,7 +506,7 @@ export default function Page() {
         ) : (
           <span />
         )}
-      </div>
+      </main>
     )
   return (
     <AppContext.Provider key={viewer} value={{ s, me, page, id, go, act, toast, modal, open }}>
