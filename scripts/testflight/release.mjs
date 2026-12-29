@@ -1,0 +1,196 @@
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline/promises'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const project = 'ios/Backpiece.xcodeproj'
+const usage = `node scripts/testflight/release.mjs plan | archive [--provision] | validate | upload [--external-beta] [--provision]
+See scripts/testflight/README.md. Only plan is noninteractive.`
+
+function requireValue(condition, message) {
+  if (!condition) throw Error(message)
+}
+
+export function settings(env) {
+  const { BACKPIECE_HOST: host, PRODUCT_BUNDLE_IDENTIFIER: bundle, DEVELOPMENT_TEAM: team,
+    CURRENT_PROJECT_VERSION: build, MARKETING_VERSION: version } = env
+  requireValue(host && host.length <= 253 && host.includes('.') &&
+    host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) &&
+    /^[a-z]/.test(host.split('.').at(-1)) &&
+    !/(^|\.)(localhost|local|invalid|test|example|example\.(com|org|net))$/.test(host),
+  'Set BACKPIECE_HOST to the approved lowercase HTTPS hostname only (no scheme, port or path).')
+  requireValue(bundle && /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundle), 'Invalid PRODUCT_BUNDLE_IDENTIFIER.')
+  requireValue(team && /^[A-Z0-9]{10}$/.test(team), 'Invalid DEVELOPMENT_TEAM.')
+  requireValue(version && /^\d+\.\d+\.\d+$/.test(version), 'Use a three-part MARKETING_VERSION.')
+  requireValue(build && /^[1-9]\d{0,3}(?:\.\d{1,2}){0,2}$/.test(build), 'Use a unique numeric CURRENT_PROJECT_VERSION.')
+  return { host, bundle, team, build, version }
+}
+
+export function operation([action = 'help', ...flags]) {
+  const internal = !flags.includes('--external-beta')
+  const provision = flags.includes('--provision')
+  requireValue(['help', 'plan', 'archive', 'validate', 'upload'].includes(action) &&
+    flags.length === Number(!internal) + Number(provision) &&
+    (internal || action === 'upload') &&
+    (!provision || action === 'archive' || (action === 'upload' && internal)), usage)
+  return { action, internal, provision }
+}
+
+export function exportOptions(team, internalUpload = false) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>method</key><string>app-store-connect</string>
+<key>destination</key><string>${internalUpload ? 'upload' : 'export'}</string>
+${internalUpload ? '<key>testFlightInternalTestingOnly</key><true/>' : ''}
+<key>teamID</key><string>${team}</string>
+<key>signingStyle</key><string>automatic</string>
+<key>manageAppVersionAndBuildNumber</key><false/>
+</dict></plist>`
+}
+
+export function archiveArgs({ host, bundle, team, version, build }, archive) {
+  return ['-project', project, '-scheme', 'Backpiece', '-configuration', 'Release',
+    '-destination', 'generic/platform=iOS', '-archivePath', archive, `BACKPIECE_HOST=${host}`,
+    `PRODUCT_BUNDLE_IDENTIFIER=${bundle}`, `DEVELOPMENT_TEAM=${team}`, `CURRENT_PROJECT_VERSION=${build}`,
+    `MARKETING_VERSION=${version}`, 'CODE_SIGN_STYLE=Automatic', 'archive']
+}
+
+function run(...args) {
+  execFileSync('/usr/bin/xcrun', args, { cwd: root, stdio: 'inherit' })
+}
+
+function checkToolchain(internalUpload) {
+  const xcode = flag => {
+    // Some Xcode versions write help to stderr.
+    const result = spawnSync('/usr/bin/xcrun', ['xcodebuild', flag], { encoding: 'utf8' })
+    requireValue(result.status === 0, `Check xcodebuild ${flag} and the selected developer directory.`)
+    return result.stdout + result.stderr
+  }
+  requireValue(/^Xcode 27\.2(?:\.\d+)?\n/m.test(xcode('-version')), 'Select the approved release Xcode 27.2 toolchain.')
+  if (internalUpload) {
+    requireValue(xcode('-help').includes('testFlightInternalTestingOnly'), 'Cannot confirm internal-only support. Stop.')
+  }
+}
+
+export function checkApp(info, config) {
+  requireValue(info.CFBundleIdentifier === config.bundle && info.CFBundleVersion === config.build &&
+    info.CFBundleShortVersionString === config.version, 'Archived app identity differs from requested settings.')
+  requireValue(info.DTPlatformName === 'iphoneos' && info.UIDeviceFamily?.includes(1) &&
+    info.UIDeviceFamily.includes(2), 'Expected a universal iOS and iPadOS device build.')
+}
+
+// Bind the signed archive and local export to the successful Apple validation.
+export function fingerprint(dir, config) {
+  const hash = createHash('sha256').update(JSON.stringify(config))
+  for (const name of ['Backpiece.xcarchive', 'export']) {
+    const path = join(dir, name)
+    for (const file of readdirSync(path, { recursive: true }).sort()) {
+      const full = join(path, file)
+      if (statSync(full).isFile()) {
+        hash.update(JSON.stringify([name, file])).update(createHash('sha256').update(readFileSync(full)).digest())
+      }
+    }
+  }
+  return hash.digest('hex')
+}
+
+function altool(action, ipa) {
+  const { ASC_KEY_ID: key, ASC_ISSUER_ID: issuer } = process.env
+  requireValue(key && /^[A-Z0-9]{10}$/.test(key) &&
+    issuer && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(issuer),
+  'Provide ASC_KEY_ID and ASC_ISSUER_ID for a configured App Store Connect team key (not its contents).')
+  run('altool', action, '-f', ipa, '-t', 'ios', '--apiKey', key, '--apiIssuer', issuer)
+}
+
+async function main() {
+  const { action, internal, provision } = operation(process.argv.slice(2))
+  if (action === 'help') return console.log(usage)
+  const config = settings(process.env)
+  const { team, bundle, host, version, build } = config
+  const dir = join(homedir(), 'Library/Developer/Backpiece-TestFlight', team, bundle, `${version}-${build}`)
+  const attempt = join(dir, 'upload-attempt')
+  console.log(`Team ${team} · ${bundle} ${version} (${build}) · https://${host}\n${dir}`)
+  if (action === 'plan') {
+    console.log('xcodebuild', ...archiveArgs(config, join(dir, 'Backpiece.xcarchive')))
+    return console.log('Local export → Apple validation → separate upload (internal only unless --external-beta). No commands run.')
+  }
+  requireValue(process.platform === 'darwin' && process.stdin.isTTY && process.stdout.isTTY &&
+    !process.env.CI && !process.env.XCS_BOT_ID, 'Use an interactive Mac terminal outside CI.')
+  requireValue(existsSync(join(root, project, 'project.pbxproj')), 'Missing integrated Backpiece Xcode project.')
+  checkToolchain(action === 'upload' && internal)
+  requireValue(!existsSync(attempt), 'Upload already attempted. Inspect App Store Connect before any retry.')
+  if (action === 'archive') requireValue(!existsSync(dir), 'Build directory already exists. Never overwrite a build.')
+  if (action === 'validate') console.log('Validation sends the exported IPA to Apple; it does not distribute it.')
+  if (action === 'upload') {
+    console.log('Confirm the app record and disable automatic distribution in existing tester groups first.')
+    console.log(internal ? 'Internal-only Xcode upload.' :
+      'External beta requires a standard App Store Connect binary, also eligible for future store submission. This only uploads.')
+  }
+  if (provision) console.log('Provisioning updates may create or modify signing resources in the Apple developer account.')
+  const challenge = `${action}${action === 'upload' ? internal ? '-internal' : '-external-beta' : ''}${provision ? '-provision' : ''} ${bundle} ${build}`
+  const terminal = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    requireValue(await terminal.question(`Type "${challenge}" to proceed: `) === challenge, 'Cancelled.')
+  } finally {
+    terminal.close()
+  }
+  process.umask(0o077)
+  release({ action, internal, provision }, dir, config, {
+    run, altool,
+    readPlist: path => JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path], { encoding: 'utf8' })),
+  })
+}
+
+export function release({ action, internal, provision }, dir, config, tools) {
+  const archive = join(dir, 'Backpiece.xcarchive')
+  const exported = join(dir, 'export')
+  const receipt = join(dir, 'validated.sha256')
+  const attempt = join(dir, 'upload-attempt')
+  const archived = join(dir, 'archived.sha256')
+  const signing = provision ? ['-allowProvisioningUpdates'] : []
+  function distribute(upload) {
+    const plist = join(dir, upload ? 'InternalUpload.plist' : 'Export.plist')
+    writeFileSync(plist, exportOptions(config.team, upload), { flag: 'wx' })
+    tools.run('xcodebuild', ...signing, '-exportArchive', '-archivePath', archive,
+      '-exportPath', upload ? join(dir, 'internal') : exported, '-exportOptionsPlist', plist)
+  }
+  if (action === 'archive') {
+    mkdirSync(resolve(dir, '..'), { recursive: true })
+    mkdirSync(dir)
+    tools.run('xcodebuild', ...signing, ...archiveArgs(config, archive))
+    const apps = join(archive, 'Products/Applications')
+    const names = readdirSync(apps).filter(name => name.endsWith('.app'))
+    requireValue(names.length === 1, 'Expected a single archived application.')
+    checkApp(tools.readPlist(join(apps, names[0], 'Info.plist')), config)
+    distribute(false)
+    writeFileSync(archived, fingerprint(dir, config), { flag: 'wx' })
+    return console.log('Local export complete. Review the signed build before validating.')
+  }
+  const files = readdirSync(exported).filter(name => name.endsWith('.ipa'))
+  requireValue(files.length === 1, 'Expected one exported IPA.')
+  const ipa = join(exported, files[0])
+  const digest = fingerprint(dir, config)
+  requireValue(readFileSync(archived, 'utf8') === digest,
+    'Archive, export or configuration changed. Start a fresh build.')
+  if (action === 'validate') {
+    tools.altool('--validate-app', ipa)
+    writeFileSync(receipt, digest)
+    return console.log('Validation succeeded. Review warnings before any upload.')
+  }
+  requireValue(action === 'upload' && existsSync(receipt) && readFileSync(receipt, 'utf8') === digest, 'Validate this build first.')
+  writeFileSync(attempt, internal ? 'internal' : 'external-beta', { flag: 'wx' })
+  if (internal) distribute(true)
+  else tools.altool('--upload-app', ipa)
+  console.log('Upload returned successfully. Check processing, compliance and audience in TestFlight. No submission requested.')
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(error => {
+    console.error(error.message)
+    process.exitCode = 1
+  })
+}
