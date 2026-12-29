@@ -27,6 +27,7 @@ import {
   SquarePen,
 } from 'lucide-react'
 import { AppContext, Avatar, Modal, Tabs, useApp } from './ui'
+import { ApplePushSync } from './ApplePush'
 import dynamic from 'next/dynamic'
 import Wordmark from './Wordmark'
 import Privacy, { InviteField } from './Privacy'
@@ -544,6 +545,7 @@ export default function Page() {
     )
   return (
     <AppContext.Provider value={{ s, me, page, id, go, act, toast, modal, open }}>
+      <ApplePushSync />
       <Shell />
       {notice && (
         <div

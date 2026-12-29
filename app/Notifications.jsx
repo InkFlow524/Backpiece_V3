@@ -5,11 +5,12 @@ import {
   Moon, ShieldCheck, Smartphone, Wallet, Zap, ChevronRight, FlaskConical, MonitorSmartphone,
 } from 'lucide-react'
 import { useApp, Tabs, relative } from './ui'
+import { AppleDevices } from './ApplePush'
 import { channels, topics, templates, renderNotice } from '../lib/notifications/catalog.mjs'
 import './notifications.css'
 
 const icons = {
-  inbox: Inbox, email: Mail, sms: Smartphone, push: MonitorSmartphone, messages: MessageCircle,
+  inbox: Inbox, email: Mail, sms: Smartphone, push: MonitorSmartphone, apns: Smartphone, messages: MessageCircle,
   bookings: CalendarDays, payments: Wallet, projects: Layers, care: HeartPulse, reminders: Clock3,
   flash: Zap, waitlist: CalendarDays, account: ShieldCheck,
 }
@@ -32,7 +33,9 @@ function InboxTab({ change }) {
   const [error, fail] = useState('')
   const fresh = s.notifications.filter(n => !n.read)
   const list = unread ? fresh : s.notifications
-  const live = Object.keys(ready).filter(key => ready[key] && settings.channels[key])
+  const live = Object.keys(ready).filter(key => ready[key] && settings.channels[key]).map(key => channels[key])
+  const apple = s.notificationCenter.apple
+  if (apple?.ready && apple.devices.length) live.push('Apple notifications')
   async function read(n) {
     if (busy) return
     setBusy(true)
@@ -79,7 +82,7 @@ function InboxTab({ change }) {
       </div>
       <div className="panel stack">
         <h3 className="row"><ShieldCheck size={18} /> {live.length ? 'Delivery enabled' : 'External delivery off'}</h3>
-        <p className="muted">{live.length ? live.map(key => channels[key]).join(' · ') :
+        <p className="muted">{live.length ? live.join(' · ') :
           s.demo ? 'Demo notifications stay in this workspace. No messages leave Backpiece.' :
             'Try a sample email, text or browser alert without contacting anyone.'}</p>
         <button className="btn ghost" onClick={() => change('Preview')}><FlaskConical size={16} /> Test a notification</button>
@@ -112,13 +115,32 @@ function Toggle({ label, hint, value, set, disabled, icon }) {
 function Settings() {
   const { s, act } = useApp()
   const { settings, ready, version, subscribed, pushKey } = s.notificationCenter
-  const [draft, setDraft] = useState(settings)
+  // Overlay only edited fields on live settings. A refresh must not silently
+  // change the optimistic lock captured with the user's first edit.
+  const [pending, setPending] = useState(null)
+  const conflict = pending && pending.version !== version
+  const draft = { ...settings, channels: { ...settings.channels }, topics: { ...settings.topics } }
+  for (const [path, value] of Object.entries(pending?.changes || {})) {
+    const [key, field] = path.split('.')
+    if (field) draft[key][field] = value
+    else draft[key] = value
+  }
   const [consent, confirm] = useState({})
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
-  const update = (key, value) => setDraft({ ...draft, [key]: value })
+  function update(path, value) {
+    const [key, field] = path.split('.')
+    const changes = { ...pending?.changes, [path]: value }
+    if (value === (field ? settings[key][field] : settings[key])) delete changes[path]
+    setPending(Object.keys(changes).length ? { changes, version: pending?.version ?? version } : null)
+  }
+  function review(keep) {
+    setPending(keep ? { ...pending, version } : null)
+    confirm({})
+    fail('')
+  }
   const toggle = (group, key) => value => {
-    update(group, { ...draft[group], [key]: value })
+    update(`${group}.${key}`, value)
     if (group === 'channels') confirm({ ...consent, [key]: false })
   }
   const zones = [...new Set([draft.zone, 'UTC', ...(Intl.supportedValuesOf?.('timeZone') || ['America/Denver'])])]
@@ -130,14 +152,15 @@ function Settings() {
   }
   async function save(e) {
     e.preventDefault()
-    if (busy) return
+    if (busy || conflict) return
     setBusy(true)
     fail('')
     try {
       const subscribe = !s.demo && draft.channels.push && !subscribed
       const subscription = subscribe ? await registerBrowser(pushKey) : undefined
-      await act(subscribe ? 'notifications.subscribe' : 'notifications.save',
-        { settings: draft, consent, version, subscription }, fail)
+      const saved = await act(subscribe ? 'notifications.subscribe' : 'notifications.save',
+        { settings: draft, consent, version: pending?.version ?? version, subscription }, fail)
+      if (saved) review(false)
     } catch (e) {
       fail(e.message || 'Could not connect this browser.')
     } finally {
@@ -159,11 +182,11 @@ function Settings() {
                 hint={external && s.demo ? 'Preview only' : hints[key]}
                 disabled={busy || (external && !s.demo && !ready[key] && !settings.channels[key])} />
               {key === 'sms' && on && !s.demo && <label>Approved mobile number with country code
-                <input required type="tel" autoComplete="tel" pattern="\+[1-9][0-9]{7,14}" value={draft.phone}
+                <input required disabled={busy} type="tel" autoComplete="tel" pattern="\+[1-9][0-9]{7,14}" value={draft.phone}
                   onChange={e => { update('phone', e.target.value); confirm({ ...consent, sms: false }) }} />
               </label>}
               {needConsent && <label className="check">
-                <input type="checkbox" required checked={!!consent[key]} onChange={e => confirm({ ...consent, [key]: e.target.checked })} />
+                <input type="checkbox" required disabled={busy} checked={!!consent[key]} onChange={e => confirm({ ...consent, [key]: e.target.checked })} />
                 {s.demo ? `Simulate ${label} for my selected topics.` :
                   key === 'sms' ? 'I agree to recurring Backpiece texts for my selected topics. Frequency varies. Message and data rates may apply. Reply STOP to opt out.' :
                   `I agree to receive ${label} notifications for my selected topics.`}
@@ -172,6 +195,7 @@ function Settings() {
           })}
           <small>Turn a channel off and save to unsubscribe. Requested account security codes are separate.</small>
         </section>
+        <AppleDevices disabled={busy} />
         <section className="panel">
           <h3>Topics</h3>
           {Object.entries(topics).map(([key, label]) =>
@@ -182,31 +206,37 @@ function Settings() {
       <section className="panel stack">
         <h3 className="row"><Clock3 size={18} /> Reminder timing</h3>
         <label>Before consultations & appointments
-          <select value={draft.leadHours} onChange={e => update('leadHours', Number(e.target.value))}>
+          <select disabled={busy} value={draft.leadHours} onChange={e => update('leadHours', Number(e.target.value))}>
             {[1, 2, 4, 12, 24, 48, 72].map(n => <option key={n} value={n}>{n} hour{n > 1 && 's'} before</option>)}
           </select>
         </label>
         <label>Healed photo check-in
-          <select value={draft.healDays} onChange={e => update('healDays', Number(e.target.value))}>
+          <select disabled={busy} value={draft.healDays} onChange={e => update('healDays', Number(e.target.value))}>
             {[21, 30, 45, 60, 90].map(n => <option key={n} value={n}>{n} days after your last session</option>)}
           </select>
         </label>
         <label>Time zone
-          <select value={draft.zone} onChange={e => update('zone', e.target.value)}>
+          <select disabled={busy} value={draft.zone} onChange={e => update('zone', e.target.value)}>
             {zones.map(zone => <option key={zone}>{zone}</option>)}
           </select>
         </label>
-        <Toggle icon="quiet" label="Quiet hours" value={draft.quiet} set={value => update('quiet', value)} />
+        <Toggle icon="quiet" label="Quiet hours" disabled={busy} value={draft.quiet} set={value => update('quiet', value)} />
         {draft.quiet && <div className="pair">
-          <label>From<input type="time" required value={draft.from} onChange={e => update('from', e.target.value)} /></label>
-          <label>Until<input type="time" required value={draft.until} onChange={e => update('until', e.target.value)} /></label>
+          <label>From<input type="time" required disabled={busy} value={draft.from} onChange={e => update('from', e.target.value)} /></label>
+          <label>Until<input type="time" required disabled={busy} value={draft.until} onChange={e => update('until', e.target.value)} /></label>
         </div>}
         <small className="row"><Moon size={17} />Quiet hours defer new alerts. Visit reminders are skipped if the visit would already have started.</small>
       </section>
     </div>
     <div className="nn-save between wrap">
-      {error ? <p role="alert" className="error">{error}</p> : <small>Changes apply to future alerts.</small>}
-      <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
+      {conflict ? <div className="stack">
+        <p role="alert">Settings changed on another device. Your edits are still shown. Review them before saving.</p>
+        <div className="row wrap">
+          <button type="button" className="text-link" disabled={busy} onClick={() => review(true)}>Keep my edits</button>
+          <button type="button" className="text-link" disabled={busy} onClick={() => review(false)}>Discard my edits</button>
+        </div>
+      </div> : error ? <p role="alert" className="error">{error}</p> : <small>Changes apply to future alerts.</small>}
+      <button className="btn primary" disabled={busy || !!conflict}>{busy ? 'Saving…' : 'Save settings'}</button>
     </div>
   </form>
 }
@@ -276,7 +306,7 @@ function History() {
       const text = row.status === 'consent' ? `Delivery turned ${row.kind}` : templates[row.kind][1]
       return <div key={row.id} className="nn-notice">
         <SymbolIcon name={row.channel} />
-        <span><strong>{text}</strong><small>{channels[row.channel]} · {date(planned ? row.due : row.created, settings.zone)}</small></span>
+        <span><strong>{text}</strong><small>{row.channel === 'apns' ? 'Apple notifications' : channels[row.channel]} · {date(planned ? row.due : row.created, settings.zone)}</small></span>
         <small>{planned ? (row.status === 'preview' ? 'Preview only' : 'Scheduled') : labels[row.status]}</small>
       </div>
     })}</div>
@@ -291,7 +321,7 @@ export default function Notifications() {
     <h1>Notifications</h1>
     <Tabs options={['Inbox', 'Settings', 'Preview', 'History']} value={tab} onChange={change} />
     {tab === 'Inbox' && <InboxTab change={change} />}
-    {tab === 'Settings' && <Settings key={s.notificationCenter.version} />}
+    {tab === 'Settings' && <Settings />}
     {tab === 'Preview' && <Preview />}
     {tab === 'History' && <History />}
   </div>
