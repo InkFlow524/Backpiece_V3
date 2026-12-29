@@ -2,17 +2,19 @@ import Wordmark from './Wordmark'
 
 export const infoTitles = { privacy: 'Privacy notice', support: 'Beta support' }
 
+const DEFAULT_OPERATOR = 'Ryan Sander'
+const DEFAULT_SUPPORT_EMAIL = 'ryan@backpiece.app'
+
 function Contact() {
-  // Only owner-approved public values, inlined at build time for both surfaces.
-  const operator = process.env.NEXT_PUBLIC_BACKPIECE_OPERATOR?.trim()
-  const email = process.env.NEXT_PUBLIC_BACKPIECE_SUPPORT_EMAIL?.trim()
+  // Public defaults when the host does not inject NEXT_PUBLIC_* at build time; env still wins when set.
+  const operator = process.env.NEXT_PUBLIC_BACKPIECE_OPERATOR?.trim() || DEFAULT_OPERATOR
+  const email = process.env.NEXT_PUBLIC_BACKPIECE_SUPPORT_EMAIL?.trim() || DEFAULT_SUPPORT_EMAIL
   return (
     <section>
       <h2>Contact</h2>
-      {operator && <p>Beta operator: {operator}</p>}
-      {email ? <p>Support and privacy questions: {email}</p> : (
-        <p>Use Send Beta Feedback in TestFlight or contact the person who invited you. Do not include passwords, invitation codes or private records.</p>
-      )}
+      <p>Beta operator: {operator}</p>
+      <p>Support and privacy questions: {email}</p>
+      <p className="muted">Do not include passwords, invitation codes or private records in email.</p>
     </section>
   )
 }
