@@ -1,0 +1,8 @@
+node_modules
+.next*
+.pglite*
+.env*
+*.log
+test-results
+playwright-report
+artifacts
