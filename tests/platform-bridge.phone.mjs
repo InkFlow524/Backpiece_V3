@@ -6,7 +6,13 @@ import { chromium } from 'playwright'
 
 const base = process.env.BASE_URL || 'http://127.0.0.1:3418'
 const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] })
-const page = await browser.newPage()
+const page = await (
+  await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  })
+).newPage()
 const calls = []
 page.on('pageerror', (e) => console.error('pageerror', e.message))
 
@@ -28,11 +34,17 @@ await page.addInitScript(() => {
 })
 
 await page.goto(`${base}/`)
-await page.locator('.splash button, .account-trigger').first().waitFor({ timeout: 20000 })
+await page.locator('.artwork,.splash button,.demo-pill').first().waitFor({ timeout: 60000 })
 await page.evaluate(() => document.fonts.ready)
-await page.click('.account-trigger').catch(() => {})
-const artist = page.getByRole('button', { name: /Artist/i })
-if (await artist.count()) await artist.click()
+if (await page.locator('.demo-pill').isVisible()) {
+  await page.locator('.demo-pill').click()
+  await page.locator('.account-option').filter({ hasText: 'Artist' }).click()
+  await page.locator('dialog').waitFor({ state: 'hidden' })
+} else {
+  await page.click('.account-trigger').catch(() => {})
+  const artist = page.getByRole('button', { name: /Artist/i })
+  if (await artist.count()) await artist.click()
+}
 
 await page.goto(`${base}/#schedule`)
 await page.locator('.sc-root').waitFor({ timeout: 15000 })

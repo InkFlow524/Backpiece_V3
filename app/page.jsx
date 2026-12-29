@@ -503,12 +503,8 @@ export default function Page() {
       </div>
     )
   return (
-<<<<<<< HEAD
     <AppContext.Provider key={viewer} value={{ s, me, page, id, go, act, toast, modal, open }}>
-=======
-    <AppContext.Provider value={{ s, me, page, id, go, act, toast, modal, open }}>
       <ApplePushSync />
->>>>>>> 4bb6b84 (Add optional APNs device bindings alongside web push)
       <Shell />
       {notice && (
         <div
