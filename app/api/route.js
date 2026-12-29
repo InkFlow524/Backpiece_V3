@@ -12,21 +12,23 @@ function httpsRequest(req) {
   )
 }
 
-// Browsers behind a reverse proxy send Origin for the public site while the
-// Node host may be internal; same-origin fetches still carry Sec-Fetch-Site: same-origin.
 function apiAccessOk(req) {
   if (req.headers.get('x-backpiece') !== '1') return false
   const site = req.headers.get('sec-fetch-site')
-  if (site && !['same-origin', 'none'].includes(site)) return false
+  if (site !== null && !['same-origin', 'none'].includes(site)) return false
   const origin = req.headers.get('origin')
-  if (!site && (!origin || origin === 'null')) return false
-  if (!origin || origin === 'null') return true
+  if (origin === null) return !!site
   let originUrl
   try {
     originUrl = new URL(origin)
   } catch {
     return false
   }
+  if (originUrl.origin !== origin || !['https:', 'http:'].includes(originUrl.protocol)) return false
+  // Grok Build rewrites both host headers to the provider address. Trust the
+  // browser's allowed Fetch Metadata for HTTPS, retaining the legacy fallback
+  // below when the browser sends no metadata or uses local HTTP.
+  if (site && originUrl.protocol === 'https:') return true
   const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
   const canonical = process.env.NOTIFICATIONS_ORIGIN?.trim()
   if (forwardedHost && originUrl.host === forwardedHost) return true
