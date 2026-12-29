@@ -254,6 +254,8 @@ test('billing status is live per project; snapshots stay immutable and are not d
   issue('inv-1', first.ledgerVersion, first.totalCents)
   issue('inv-1', first.ledgerVersion, first.totalCents)
   assert.equal(view().documents.length, 1)
+  assert.equal(view().documents[0].current.paymentStatus, 'unpaid')
+  assert.equal(view().documents[0].current.stale, false)
   funds()
   const mid = preview()
   issue('inv-2', mid.ledgerVersion, mid.totalCents)
@@ -266,9 +268,12 @@ test('billing status is live per project; snapshots stay immutable and are not d
   const docs = view().documents.sort((a, b) => a.created.localeCompare(b.created))
   assert.equal(docs[0].paidCents, 0)
   assert.equal(docs[1].paidCents, 65000)
+  assert.deepEqual(docs.map(doc => doc.current.stale), [true, false])
+  assert.equal(docs[1].ledgerVersion, mid.ledgerVersion)
   for (const doc of docs) {
     assert.equal(doc.current.paidCents, 65000)
-    assert.ok(doc.current.stale)
+    const legacy = enrichDocument({ ...doc, ledgerVersion: undefined }, finance)
+    assert.equal(legacy.current.stale, doc.current.stale)
     assert.equal(documentSnapshot(doc).paidCents, doc.paidCents)
   }
   checkout({ requestId: 'checkout-billing' })

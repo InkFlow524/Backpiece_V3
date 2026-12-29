@@ -128,7 +128,7 @@ test('issued invoices require IN-* and live due; quotes and cleared issues are e
   postTransaction(p, { kind: 'payment', author: artist.id, created: '2026-03-02T16:00:00.000Z', amountCents: 90000 })
   const finance = financeReport({ projects: [quotedOnly, p] }, artist)
   const rawDocs = [
-    { ...invoice, project: p.id, title: p.title, number: 'IN-OLD', created: '2026-03-01T10:00:00.000Z', dueCents: 90000, ledgerVersion: '1:a' },
+    { ...invoice, project: p.id, title: p.title, number: 'IN-OLD', created: '2026-03-01T10:00:00.000Z', dueCents: 90000, ledgerVersion: `1:${p.ledger[0].id}` },
     { ...invoice, project: p.id, title: p.title, number: 'IN-NEW', created: '2026-03-03T10:00:00.000Z', dueCents: 90000, ledgerVersion: '1:a' },
   ]
   const state = {
@@ -142,9 +142,27 @@ test('issued invoices require IN-* and live due; quotes and cleared issues are e
   assert.equal(mid.length, 1)
   assert.equal(mid[0].number, 'IN-OLD')
   assert.ok(mid[0].dueCents > 0)
+  assert.equal(mid[0].current.stale, true)
+  assert.equal(mid[0].stale, false, 'later payments cannot change historical reporting')
   assert.equal(outstandingIssuedInvoices(state, artist, { to: range.to })
     .filter((r) => r.project === quotedOnly.id).length, 0)
   assert.ok(rawDocs.length > 1 && mid.length === 1, 'latest issue only; never aggregate snapshots')
+})
+
+test('accountant CSV distinguishes converted prepaid credit from service and cash', () => {
+  const p = {
+    id: 'transfer', artist: artist.id, collector: client.id, title: 'Transfer', created,
+    status: 'active', price: 500, sessions: [], ledger: [], appointments: [],
+  }
+  postTransaction(p, { author: artist.id, created, kind: 'purchase', minutes: 60, amountCents: 10001 })
+  postTransaction(p, { author: artist.id, created, kind: 'adjustment', minutes: -60, note: 'Convert to credit' })
+  const s = { users: [artist, client], finance: financeReport({ projects: [p] }, artist) }
+  const report = buildReports(s, artist, range).find(r => r.id === 'accountant')
+  const { bankTransferredCents, cashCents, earnedCents, takeHomeCents } = report.rows.find(r => r.kind === 'adjustment')
+  assert.deepEqual([bankTransferredCents, cashCents, earnedCents, takeHomeCents], [10001, 0, 0, 0])
+  const csv = reportCSV(report)
+  assert.match(csv, /Bank transferred to project credit \(USD\)/)
+  assert.match(csv, /Est\. take-home \(USD\)/)
 })
 
 test('download catalog counts by role', () => {
