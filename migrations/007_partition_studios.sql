@@ -1,0 +1,1 @@
+create table studio_records partition of network_records for values in ('studios','waitlist','clientNotes','reminders','assistantHistory');

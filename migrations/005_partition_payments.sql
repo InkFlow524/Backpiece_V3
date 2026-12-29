@@ -1,0 +1,1 @@
+create table payment_records partition of network_records for values in ('payments');
