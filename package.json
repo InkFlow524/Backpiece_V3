@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
-    "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/manrope": "^6.0.0",
     "@fontsource-variable/oswald": "^6.0.1",
     "@fontsource/unifrakturcook": "^6.0.0",
