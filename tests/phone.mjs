@@ -1,6 +1,8 @@
 import { chromium } from 'playwright'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { issueRegistrationInvite } from './acceptance-invite.mjs'
+
 const base = process.env.BASE_URL || 'http://localhost:3300'
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname))
 const suffix = crypto.randomUUID().slice(0, 8)
@@ -8,42 +10,68 @@ const password = crypto.randomUUID()
 const out = 'test-results'
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] })
+const contexts = []
+const apiHeaders = () => ({
+  'X-Backpiece': '1',
+  'X-Real-Ip': crypto.randomUUID(),
+})
 const errors = []
 const button = (p, name) => p.getByRole('button', { name, exact: true })
-async function phone() {
-  const page = await browser.newPage({
-    viewport: { width: 390, height: 844 },
-    isMobile: true,
-    hasTouch: true,
-    timezoneId: 'America/Denver',
-  })
+async function phone(ctx = null) {
+  const context =
+    ctx ||
+    (await browser.newContext({
+      extraHTTPHeaders: apiHeaders(),
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      timezoneId: 'America/Denver',
+    }))
+  if (!ctx) contexts.push(context)
+  const page = await context.newPage()
   page.setDefaultTimeout(7000)
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('response', (r) => {
     if (!r.ok() && r.status() !== 304) errors.push(`${r.status()}: ${r.url()}`)
   })
-  await page.goto(base)
-  await page.locator('.demo-pill').waitFor({ timeout: 40000 })
+  await page.goto(base, { waitUntil: 'domcontentloaded' })
+  await page.locator('.artwork,.splash button,.demo-pill').first().waitFor({ timeout: 60000 })
   return page
 }
 async function register(role, name) {
-  const p = await phone()
+  const ctx = await browser.newContext({
+    extraHTTPHeaders: apiHeaders(),
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    timezoneId: 'America/Denver',
+  })
+  contexts.push(ctx)
+  const p = await phone(ctx)
   await p.locator('.demo-pill').click()
   await button(p, 'Create account').click()
   const form = p.locator('dialog form')
   await form.locator('select[name=role]').selectOption(role)
   const handle = `${role}_${suffix}`
+  const email = `${handle}@example.invalid`
+  await form.locator('input[name=invite]').fill(issueRegistrationInvite(email))
   for (const [key, value] of Object.entries({
     name,
     handle,
-    email: `${handle}@example.invalid`,
+    email,
     password,
     location: 'Denver, CO',
   }))
     await form.locator(`input[name=${key}]`).fill(value)
   await form.locator('input[type=checkbox]').check()
   await button(form, 'Create account').click()
-  await form.waitFor({ state: 'hidden' })
+  const err = form.locator('.error, .stack + .error, p.error')
+  await Promise.race([
+    form.waitFor({ state: 'hidden' }),
+    err.waitFor().then(async () => {
+      throw Error(await err.innerText())
+    }),
+  ])
   assert.equal(await p.locator('.demo-pill').count(), 0)
   return p
 }
@@ -106,7 +134,7 @@ try {
     'workspace',
     'workspace/clients',
     'workspace/waitlist',
-    'analytics',
+    'finance',
     'assistant',
     'schedule',
     'create',
@@ -151,5 +179,6 @@ try {
   console.error(errors)
   throw error
 } finally {
+  await Promise.all(contexts.map((c) => c.close()))
   await browser.close()
 }

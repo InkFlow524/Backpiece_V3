@@ -16,7 +16,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Send,
   ShieldCheck,
   Sparkles,
   UserRoundPlus,
@@ -24,6 +23,9 @@ import {
   X,
 } from 'lucide-react'
 import { Avatar, Modal, Upload, useApp } from './ui'
+import Assistant from './Assistant'
+import { financePeriod, filterFinance, formatCents } from '../lib/finance.mjs'
+import { commercialReport } from '../lib/finance/studio.mjs'
 import './business.css'
 
 const byId = (list, id) => list.find((item) => item.id === id)
@@ -35,7 +37,11 @@ const money = (amount) =>
     minimumFractionDigits: 0,
   })
 const dayLabel = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-const timeLabel = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+const timeLabel = (iso) =>
+  new Date(iso).toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
 
 function Nav({ items, current }) {
   const { go } = useApp()
@@ -108,7 +114,8 @@ function StudioCover({ studio, compact }) {
               )}
               <span>
                 <Users size={14} />
-                {studio.members.length} artist{studio.members.length === 1 ? '' : 's'}
+                {studio.members.length} artist
+                {studio.members.length === 1 ? '' : 's'}
               </span>
             </div>
           </div>
@@ -211,7 +218,10 @@ function EditStudio({ studio, close }) {
 function InviteArtist({ studio, close }) {
   const { s, act } = useApp()
   const artists = s.users.filter(
-    (u) => u.role === 'artist' && ![...studio.members, ...studio.invitations].some((m) => m.artist === u.id),
+    (u) =>
+      !u.unavailable &&
+      u.role === 'artist' &&
+      ![...studio.members, ...studio.invitations].some((m) => m.artist === u.id),
   )
   async function submit(event) {
     event.preventDefault()
@@ -262,7 +272,12 @@ function Invitation({ studio }) {
   const [scheduling, setScheduling] = useState(false)
   const invitation = studio.invitations.find((i) => i.artist === me.id)
   if (!invitation) return null
-  const reply = (action) => act(`business.studio.${action}`, { studio: studio.id, artist: me.id, scheduling })
+  const reply = (action) =>
+    act(`business.studio.${action}`, {
+      studio: studio.id,
+      artist: me.id,
+      scheduling,
+    })
   return (
     <section className="panel stack">
       <h3>
@@ -333,7 +348,8 @@ function StudioRoster({ studio }) {
                         go(`${me.role === 'collector' && user.open ? 'consult' : 'profile'}/${artist}`)
                       }
                     >
-                      {me.role === 'collector' && user.open ? 'Consult' : 'Profile'} <ArrowUpRight size={14} />
+                      {me.role === 'collector' && user.open ? 'Consult' : 'Profile'}{' '}
+                      <ArrowUpRight size={14} />
                     </button>
                   )}
                 </div>
@@ -351,7 +367,12 @@ function StudioRoster({ studio }) {
               <Person user={byId(s.users, i.artist)} detail={`Invited · ${i.kind}`} />
               <button
                 className="btn small ghost"
-                onClick={() => act('business.studio.decline', { studio: studio.id, artist: i.artist })}
+                onClick={() =>
+                  act('business.studio.decline', {
+                    studio: studio.id,
+                    artist: i.artist,
+                  })
+                }
               >
                 Withdraw
               </button>
@@ -366,12 +387,18 @@ function StudioRoster({ studio }) {
         >
           <div className="stack">
             <p>
-              The public listing and studio calendar access will end. Existing appointments stay with the artist.
+              The public listing and studio calendar access will end. Existing appointments stay with the
+              artist.
             </p>
             <button
               className="btn primary"
               onClick={async () => {
-                if (await act('business.studio.remove', { studio: studio.id, artist: confirm.id }))
+                if (
+                  await act('business.studio.remove', {
+                    studio: studio.id,
+                    artist: confirm.id,
+                  })
+                )
                   setConfirm(null)
               }}
             >
@@ -506,88 +533,10 @@ function Metric({ label, value, route }) {
   )
 }
 
-function StudioBooking({ booking, close }) {
-  const { s, act } = useApp()
-  const [cancel, setCancel] = useState(false)
-  const action = !booking.id ? 'Book appointment' : cancel ? 'Cancel appointment' : 'Reschedule'
-  async function submit(event) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const fields = { id: booking.project || form.get('project'), appointment: booking.id, note: form.get('note') }
-    if (!cancel)
-      Object.assign(fields, {
-        start: new Date(form.get('start')).toISOString(),
-        minutes: Number(form.get('minutes')),
-      })
-    if (await act(cancel ? 'project.cancelAppointment' : 'project.book', fields)) close()
-  }
-  return (
-    <Modal title={action} onClose={close}>
-      <form className="stack" onSubmit={submit}>
-        {booking.id ? (
-          <p>
-            {byId(s.users, booking.client).name} with {byId(s.users, booking.artist).name} ·{' '}
-            {dayLabel(booking.start)}, {timeLabel(booking.start)}
-          </p>
-        ) : (
-          <label>
-            Client & artist
-            <select name="project" required defaultValue="">
-              <option value="" disabled>
-                Choose an active project
-              </option>
-              {s.business.bookable.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {byId(s.users, p.client).name} · {byId(s.users, p.artist).name} · {p.id.slice(0, 8)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!cancel && (
-          <>
-            <label>
-              Start
-              <input
-                type="datetime-local"
-                name="start"
-                required
-                defaultValue={booking.start && localInput(booking.start)}
-              />
-            </label>
-            <label>
-              Duration in minutes
-              <input
-                type="number"
-                name="minutes"
-                min="15"
-                max="720"
-                defaultValue={booking.minutes || 120}
-                required
-              />
-            </label>
-          </>
-        )}
-        <label>
-          {cancel ? 'Reason for cancellation' : 'Appointment details'}
-          <textarea name="note" maxLength={500} required={cancel} />
-        </label>
-        <button className="btn primary">{cancel ? 'Confirm cancellation' : action}</button>
-        {booking.id && (
-          <button type="button" className="btn ghost" onClick={() => setCancel(!cancel)}>
-            {cancel ? 'Reschedule instead' : 'Cancel appointment'}
-          </button>
-        )}
-      </form>
-    </Modal>
-  )
-}
-
 function Agenda() {
   const { me, s, go } = useApp()
   const studio = me.role === 'studio'
   const [range, setRange] = useState('Week')
-  const [edit, setEdit] = useState(null)
   const start = new Date()
   start.setHours(0, 0, 0, 0)
   const end = new Date(start)
@@ -619,7 +568,7 @@ function Agenda() {
           <button
             key={b.id}
             className="biz-slot"
-            onClick={() => (studio ? setEdit(b) : go(`project/${b.project}`))}
+            onClick={() => go(studio ? 'schedule' : `project/${b.project}`)}
           >
             <span className="biz-date">
               <strong>{timeLabel(b.start)}</strong>
@@ -643,18 +592,9 @@ function Agenda() {
           </Empty>
         )}
       </div>
-      {studio ? (
-        s.business.bookable.length > 0 && (
-          <button className="btn" onClick={() => setEdit({})}>
-            <Plus size={16} /> Book appointment
-          </button>
-        )
-      ) : (
-        <button className="biz-link" onClick={() => go('schedule')}>
-          <CalendarDays size={16} /> Open calendar <ArrowRight size={15} />
-        </button>
-      )}
-      {edit && <StudioBooking booking={edit} close={() => setEdit(null)} />}
+      <button className="biz-link" onClick={() => go('schedule')}>
+        <CalendarDays size={16} /> Open calendar <ArrowRight size={15} />
+      </button>
     </section>
   )
 }
@@ -666,7 +606,12 @@ function Reminders({ preview = false }) {
   async function submit(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    if (await act('business.remind', { text: form.get('text'), due: new Date(form.get('due')).toISOString() }))
+    if (
+      await act('business.remind', {
+        text: form.get('text'),
+        due: new Date(form.get('due')).toISOString(),
+      })
+    )
       setOpen(false)
   }
   return (
@@ -715,7 +660,12 @@ function Reminders({ preview = false }) {
             </label>
             <label>
               When
-              <input type="datetime-local" name="due" defaultValue={localInput(Date.now() + 3600000)} required />
+              <input
+                type="datetime-local"
+                name="due"
+                defaultValue={localInput(Date.now() + 3600000)}
+                required
+              />
             </label>
             <p className="muted">Only you will see this in your in-app notifications.</p>
             <button className="btn primary">Save reminder</button>
@@ -731,7 +681,7 @@ function Waitlist() {
   const [open, setOpen] = useState(false)
   const { waitlist } = s.business
   const available = s.users.filter(
-    (user) => user.role === 'collector' && !waitlist.some((r) => r.client === user.id),
+    (user) => !user.unavailable && user.role === 'collector' && !waitlist.some((r) => r.client === user.id),
   )
   async function submit(event) {
     event.preventDefault()
@@ -750,7 +700,10 @@ function Waitlist() {
           {waitlist.map((entry) => (
             <div key={entry.id} className="biz-item">
               <div className="biz-detail">
-                <Person user={byId(s.users, entry.client)} detail={`Waiting since ${dayLabel(entry.created)}`} />
+                <Person
+                  user={byId(s.users, entry.client)}
+                  detail={`Waiting since ${dayLabel(entry.created)}`}
+                />
                 {entry.text && <p className="biz-copy">{entry.text}</p>}
               </div>
               <div className="biz-line">
@@ -804,7 +757,12 @@ function ClientPanel({ client, close }) {
   const user = byId(s.users, client.id)
   async function save(event) {
     event.preventDefault()
-    if (await act('business.note', { client: client.id, text: new FormData(event.currentTarget).get('note') }))
+    if (
+      await act('business.note', {
+        client: client.id,
+        text: new FormData(event.currentTarget).get('note'),
+      })
+    )
       close()
   }
   return (
@@ -952,31 +910,32 @@ function Dashboard() {
       </div>
     )
   }
-  const { clients, payments, waitlist, inactive } = s.business
+  const { waitlist, inactive } = s.business
   const requests = s.projects.filter((p) => ['requested', 'accepted'].includes(p.status))
   const active = s.projects.filter((p) => p.status === 'active')
-  const thisMonth = localInput(Date.now()).slice(0, 7)
+  const period = financePeriod('month', {
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  })
+  const { totals } = filterFinance(s.finance, period, commercialReport(s.commercial, period))
+  const pending = s.projects.flatMap((p) => p.appointments.filter((a) => a.status === 'pending'))
   return (
     <>
       <Stats
         items={[
-          [
-            'Received this month',
-            money(
-              sum(
-                payments.filter((p) => localInput(p.created).startsWith(thisMonth)),
-                'amount',
-              ),
-            ),
-            'analytics',
-          ],
-          ['Outstanding', money(sum(clients, 'balance')), 'analytics'],
+          ['Received this month', formatCents(totals.cashCents), 'finance'],
+          ['Unpaid work', formatCents(totals.outstandingCents), 'finance'],
           ['Active projects', active.length, 'projects'],
           ['On waitlist', waitlist.length, 'workspace/waitlist'],
         ]}
       />
       <div className="biz-columns">
         <div className="stack">
+          {!!pending.length && (
+            <button className="btn primary" onClick={() => go('schedule')}>
+              Review {pending.length} calendar {pending.length === 1 ? 'request' : 'requests'}{' '}
+              <ArrowRight size={15} />
+            </button>
+          )}
           <Agenda />
           <section className="panel">
             <div className="biz-heading">
@@ -1029,230 +988,6 @@ function Dashboard() {
   )
 }
 
-function Analytics() {
-  const { s } = useApp()
-  const { clients, payments } = s.business
-  const today = new Date()
-  const months = Array.from({ length: 6 }, (_, i) => {
-    const start = new Date(today.getFullYear(), today.getMonth() - 5 + i, 1)
-    const end = new Date(start.getFullYear(), start.getMonth() + 1, 1)
-    const entries = payments.filter((p) => Date.parse(p.created) >= +start && Date.parse(p.created) < +end)
-    return { label: start.toLocaleDateString('en-US', { month: 'short' }), value: sum(entries, 'amount') }
-  })
-  const max = Math.max(1, ...months.map((m) => Math.abs(m.value)))
-  const owing = s.projects.filter(
-    (p) => ['accepted', 'active', 'completed'].includes(p.status) && p.price > p.paid,
-  )
-  const sessions = s.projects.flatMap((p) => p.sessions)
-  return (
-    <>
-      <Stats
-        items={[
-          ['Received this month', money(months.at(-1).value)],
-          ['Total received', money(sum(payments, 'amount'))],
-          ['Balances due', money(sum(clients, 'balance'))],
-          ['Deposits due', money(sum(clients, 'depositDue'))],
-        ]}
-      />
-      <div className="biz-columns">
-        <section className="panel stack">
-          <h2>Monthly revenue</h2>
-          <div className="biz-chart">
-            {months.map((m) => (
-              <div key={m.label} className="biz-bar">
-                <strong>{money(m.value)}</strong>
-                <span style={{ height: `${(Math.abs(m.value) / max) * 75}%` }} data-negative={m.value < 0} />
-                <small>{m.label}</small>
-              </div>
-            ))}
-          </div>
-          <p className="biz-sub">
-            Payments, deposits and prepaid hour purchases less corrections. Includes test transactions.
-          </p>
-        </section>
-        <aside className="panel">
-          <h2>Session overview</h2>
-          {[
-            ['Recorded sessions', sessions.length],
-            ['Time tattooed', duration(sum(sessions, 'minutes'))],
-            ['Prepaid time left', duration(sum(clients, 'prepaid'))],
-            ['Clients', clients.length],
-            ['Completed projects', s.projects.filter((p) => p.status === 'completed').length],
-          ].map(([name, value]) => (
-            <div className="biz-item" key={name}>
-              <span className="muted">{name}</span>
-              <strong>{value}</strong>
-            </div>
-          ))}
-        </aside>
-        <section className="panel">
-          <h2>Payment history</h2>
-          <div className="biz-scroll">
-            {payments.map((p) => (
-              <ProjectRow
-                key={p.id}
-                project={byId(s.projects, p.project)}
-                detail={`${dayLabel(p.created)} · ${p.kind} · ${money(p.amount)}`}
-              />
-            ))}
-          </div>
-          {!payments.length && <Empty>No payments recorded.</Empty>}
-        </section>
-        <section className="panel">
-          <h2>Outstanding balances</h2>
-          {owing.map((p) => (
-            <ProjectRow
-              key={p.id}
-              project={p}
-              detail={`${money(p.price - p.paid)}${p.status === 'accepted' ? ` incl. ${money(p.deposit)} deposit` : ''}`}
-            />
-          ))}
-          {!owing.length && <Empty>No outstanding balances.</Empty>}
-        </section>
-      </div>
-    </>
-  )
-}
-
-const prompts = [
-  'Who is booked tomorrow?',
-  'Which clients have outstanding balances?',
-  'How many prepaid hours does this client have?',
-  'Which projects haven’t had a session in 60 days?',
-  'How much did I earn this month?',
-  'Draft a reminder for tomorrow’s appointment.',
-  'Draft a reminder for my next appointment.',
-]
-
-function Draft({ item, draft }) {
-  const { s, act } = useApp()
-  const [text, setText] = useState(draft.text)
-  const payload = { id: item.id, draft: draft.id }
-  return (
-    <div className="biz-draft stack">
-      <Person user={byId(s.users, draft.client)} detail={`${dayLabel(draft.start)} · ${timeLabel(draft.start)}`} />
-      {draft.status === 'pending' ? (
-        <>
-          <label>
-            Message to client
-            <textarea rows={4} maxLength={2000} value={text} onChange={(event) => setText(event.target.value)} />
-          </label>
-          <div className="biz-line">
-            <button
-              className="btn primary"
-              disabled={!text.trim()}
-              onClick={() => act('business.approve', { ...payload, text, approved: true })}
-            >
-              <Send size={15} /> Approve & send
-            </button>
-            <button className="btn ghost" onClick={() => act('business.discard', payload)}>
-              <X size={15} /> Discard
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          {draft.status === 'sent' && <p className="biz-copy">{draft.text}</p>}
-          <p className="biz-icon-line">
-            {draft.status === 'sent' ? (
-              <>
-                <Check size={16} /> Sent at {timeLabel(draft.sent)}
-              </>
-            ) : (
-              'Draft discarded'
-            )}
-          </p>
-        </>
-      )}
-    </div>
-  )
-}
-
-function Assistant() {
-  const { s, act } = useApp()
-  const [question, setQuestion] = useState('')
-  const [client, setClient] = useState('')
-  const [busy, setBusy] = useState(false)
-  const { history, clients } = s.business
-  async function ask(question) {
-    if (!question.trim() || busy) return
-    setBusy(true)
-    try {
-      if (
-        await act('business.ask', { question, client, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
-      )
-        setQuestion('')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="biz-columns biz-assistant">
-      <div className="stack biz-thread">
-        <section className="panel stack">
-          <h2>Ask about your work</h2>
-          <form
-            className="biz-query"
-            onSubmit={(event) => {
-              event.preventDefault()
-              ask(question)
-            }}
-          >
-            <input
-              aria-label="Ask the assistant"
-              placeholder="Who is booked tomorrow?"
-              maxLength={400}
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-            />
-            <button className="btn primary" disabled={!question.trim() || busy}>
-              <Send size={16} /> Ask
-            </button>
-          </form>
-          <p className="biz-icon-line">
-            <ShieldCheck size={17} /> Answers use your project records. No messages are sent without your approval.
-          </p>
-        </section>
-        {history.map((item) => (
-          <section className="panel stack biz-answer" key={item.id}>
-            <div className="biz-heading">
-              <h3>{item.question}</h3>
-              <small>
-                {dayLabel(item.created)} · {timeLabel(item.created)}
-              </small>
-            </div>
-            <p className="biz-copy">{item.answer}</p>
-            {item.drafts?.map((draft) => (
-              <Draft key={draft.id} item={item} draft={draft} />
-            ))}
-          </section>
-        ))}
-      </div>
-      <aside className="panel stack">
-        <label>
-          Client for bookings & prepaid hours
-          <select value={client} onChange={(e) => setClient(e.target.value)}>
-            <option value="">All clients</option>
-            {clients.map((c) => (
-              <option value={c.id} key={c.id}>
-                {byId(s.users, c.id).name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div>
-          {prompts.map((prompt) => (
-            <button className="biz-prompt" key={prompt} onClick={() => ask(prompt)} disabled={busy}>
-              {prompt}
-              <ArrowUpRight size={16} />
-            </button>
-          ))}
-        </div>
-      </aside>
-    </div>
-  )
-}
-
 function Professional() {
   const { me, page, id, go } = useApp()
   if (me.role === 'collector')
@@ -1260,8 +995,8 @@ function Professional() {
       <section className="panel stack">
         <h1>Your projects</h1>
         <p className="muted">
-          The professional workspace is for artists and studios. Manage your bookings, sessions and prepaid hours
-          in Projects.
+          The professional workspace is for artists and studios. Manage your bookings, sessions and prepaid
+          hours in Projects.
         </p>
         <div className="biz-line">
           <button className="btn primary" onClick={() => go('projects')}>
@@ -1280,7 +1015,6 @@ function Professional() {
     'workspace/clients': Clients,
     'workspace/reminders': Reminders,
     'workspace/waitlist': Waitlist,
-    analytics: Analytics,
     assistant: Assistant,
   }
   const Screen = Object.hasOwn(sections, current) ? sections[current] : Dashboard
@@ -1289,7 +1023,7 @@ function Professional() {
     ['workspace/clients', 'Clients', Users],
     ['workspace/waitlist', 'Waitlist', Clock3],
     ['workspace/reminders', 'Reminders', Bell],
-    ['analytics', 'Analytics', ChartNoAxesCombined],
+    ['finance', 'Finance', ChartNoAxesCombined],
     ['assistant', 'Assistant', Sparkles],
   ]
   return (
@@ -1298,22 +1032,23 @@ function Professional() {
         <div>
           <span className="eyebrow">
             {me.name} ·{' '}
-            {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            {new Date().toLocaleDateString('en-US', {
+              weekday: 'long',
+              month: 'long',
+              day: 'numeric',
+            })}
           </span>
-          <h1>
-            {studio
-              ? 'Studio workspace'
-              : current === 'assistant'
-                ? 'Assistant'
-                : current === 'analytics'
-                  ? 'Analytics'
-                  : 'Workspace'}
-          </h1>
+          <h1>{studio ? 'Studio workspace' : current === 'assistant' ? 'Assistant' : 'Workspace'}</h1>
         </div>
         <div className="biz-line">
           <button className="btn ghost" onClick={() => go('studios')}>
             <Building2 size={16} /> Studios
           </button>
+          {studio && (
+            <button className="btn primary" onClick={() => go('finance')}>
+              Studio finance
+            </button>
+          )}
           {!studio && (
             <button className="btn primary" onClick={() => go('projects/new')}>
               <Plus size={16} /> New project

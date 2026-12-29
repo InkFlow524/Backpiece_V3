@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { published } from '../../../../lib/public.mjs'
+import Wordmark from '../../../Wordmark'
 
 export const dynamic = 'force-dynamic'
 const image = (src) => src.replace('/api/media/', '/api/public-image/')
@@ -13,9 +14,7 @@ export default async function PublicPortfolio({ params }) {
   return (
     <div className="shared-page stack">
       <header className="between">
-        <a className="brand" href="/">
-          Backpiece
-        </a>
+        <Wordmark variant="share" href="/" />
         <a className="btn primary" href={open}>
           Open in app
         </a>

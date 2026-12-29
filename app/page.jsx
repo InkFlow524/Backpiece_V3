@@ -26,11 +26,24 @@ import {
   LogOut,
   SquarePen,
 } from 'lucide-react'
-import { AppContext, Avatar, Modal, Tabs, useApp, relative } from './ui'
+import { AppContext, Avatar, Modal, Tabs, useApp } from './ui'
+import dynamic from 'next/dynamic'
+import Wordmark from './Wordmark'
+import Privacy, { InviteField } from './Privacy'
 import Gallery from './Gallery'
 import Social from './Social'
-import Projects from './Projects'
-import Business from './Business'
+const loading = () => (
+  <p className="muted" role="status">
+    Loading…
+  </p>
+)
+const Projects = dynamic(() => import('./Projects'), { loading })
+const Business = dynamic(() => import('./Business'), { loading })
+const Finance = dynamic(() => import('./Finance'), { loading })
+const Scheduling = dynamic(() => import('./Scheduling'), { loading })
+const Notifications = dynamic(() => import('./Notifications'), { loading })
+const Payments = dynamic(() => import('./payments/Payments'), { loading })
+const homeFor = (role) => (role === 'collector' ? 'feed' : 'workspace')
 
 const mainNav = [
   ['feed', 'Home', House],
@@ -47,13 +60,30 @@ const privateNav = [
   ['bank', 'Hour Bank', Clock3],
   ['aftercare', 'Aftercare', HeartPulse],
   ['assistant', 'Assistant', Feather],
-  ['analytics', 'Insights', ChartNoAxesCombined],
+  ['finance', 'Finance', ChartNoAxesCombined],
+  ['payments', 'Payments', Clock3],
 ]
-const business = ['workspace', 'assistant', 'analytics', 'studios', 'studio']
+const business = ['workspace', 'assistant', 'studios', 'studio']
 const projects = ['projects', 'project', 'consult', 'claim', 'schedule', 'bank', 'aftercare']
 const social = ['messages', 'profile', 'settings', 'create', 'boards', 'board', 'community']
-const sections = ['feed', 'discover', 'flash', 'post', ...business, ...projects, ...social]
-const roles = { collector: 'Collector', artist: 'Artist', studio: 'Studio owner' }
+const sections = [
+  'feed',
+  'discover',
+  'flash',
+  'post',
+  'finance',
+  'payments',
+  'privacy',
+  'notifications',
+  ...business,
+  ...projects,
+  ...social,
+]
+const roles = {
+  collector: 'Collector',
+  artist: 'Artist',
+  studio: 'Studio owner',
+}
 
 function Account({ close }) {
   const { me, s, go, act, page, id, modal } = useApp()
@@ -69,7 +99,7 @@ function Account({ close }) {
     if (result) {
       close()
       const shared = type !== 'demo' && ['post', 'profile'].includes(page) && id.length === 36
-      go(shared ? page + '/' + id : type === 'demo' && data.role === 'studio' ? 'workspace' : 'feed')
+      go(shared ? page + '/' + id : homeFor(result.role || data.role || 'collector'))
     }
   }
   return (
@@ -87,6 +117,9 @@ function Account({ close }) {
           </div>
           <button className="btn" onClick={() => go('settings')}>
             <SquarePen size={17} /> Edit profile
+          </button>
+          <button className="btn" onClick={() => go('privacy')}>
+            Privacy & safety
           </button>
           <button className="btn ghost" onClick={() => enter('demo', { role: 'collector' })}>
             <LogOut size={17} />
@@ -143,6 +176,7 @@ function Account({ close }) {
             >
               {registering && (
                 <>
+                  <InviteField />
                   <label>
                     Account type
                     <select name="role">
@@ -190,12 +224,18 @@ function Account({ close }) {
               </label>
               {registering && (
                 <label className="check">
-                  <input type="checkbox" required /> I’m 18 or older and understand that payments are simulated.
+                  <input type="checkbox" required name="adult" value="yes" /> I’m 18 or older. Only test
+                  payments are available.
                 </label>
               )}
               <button className="btn primary" disabled={busy}>
                 {busy ? 'One moment…' : mode}
               </button>
+              {!registering && (
+                <button type="button" className="text-link" onClick={() => go('privacy/recover')}>
+                  Forgot password?
+                </button>
+              )}
             </form>
           )}
         </div>
@@ -212,13 +252,17 @@ function Nav() {
   const { me, s, page, id, go, open } = useApp()
   const allowed =
     me.role === 'collector'
-      ? ['projects', 'schedule', 'bank', 'aftercare']
+      ? ['projects', 'schedule', 'bank', 'aftercare', 'payments']
       : me.role === 'studio'
-        ? ['workspace', 'schedule']
-        : ['workspace', 'projects', 'schedule', 'bank', 'assistant', 'analytics']
+        ? ['workspace', 'schedule', 'finance']
+        : ['workspace', 'projects', 'schedule', 'bank', 'assistant', 'finance', 'payments']
   function group(items) {
     return items.map(([route, name, Icon]) => (
-      <button key={route} className={'navlink ' + (route === page ? 'selected' : '')} onClick={() => go(route)}>
+      <button
+        key={route}
+        className={'navlink ' + (route === page ? 'selected' : '')}
+        onClick={() => go(route)}
+      >
         <Icon size={21} />
         {name}
       </button>
@@ -249,8 +293,20 @@ function Nav() {
     </nav>
   )
 }
+function useWideNav() {
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    const mq = matchMedia('(min-width: 881px)')
+    const sync = () => setWide(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+  return wide
+}
 function Header() {
   const { s, me, go, open, page, id } = useApp()
+  const wide = useWideNav()
   const unread = s.notifications.filter((n) => !n.read)
   const [query, set] = useState('')
   useEffect(() => {
@@ -263,9 +319,7 @@ function Header() {
           <button className="icon-btn mobile" aria-label="Menu" onClick={() => open('menu')}>
             <Menu />
           </button>
-          <button className="brand" onClick={() => go('feed')}>
-            Backpiece
-          </button>
+          <Wordmark onHome={() => go(homeFor(me.role))} />
         </div>
         <form
           className="searchbox desktop"
@@ -293,7 +347,7 @@ function Header() {
             <Plus size={19} />
             Create
           </button>
-          <button className="icon-btn" aria-label="Notifications" onClick={() => open('notifications')}>
+          <button className="icon-btn" aria-label="Notifications" onClick={() => go('notifications')}>
             <Bell size={22} />
             {unread.some((n) => !n.route.startsWith('messages/')) && <i />}
           </button>
@@ -310,77 +364,62 @@ function Header() {
           </button>
         </div>
       </header>
-      <aside className="sidebar desktop">
+      <aside className="sidebar desktop" aria-hidden={wide ? undefined : true} inert={wide ? undefined : ''}>
         <Nav />
       </aside>
       <nav className="bottom mobile">
-        {[...mainNav.slice(0, 2), ['create', 'Create', Plus], mainNav[2], ['profile/' + me.id, 'Profile']].map(
-          ([key, label, Icon]) => (
-            <button
-              key={key}
-              aria-label={label}
-              onClick={() => go(key)}
-              className={(key === page ? 'current ' : '') + (key === 'create' ? 'new-post' : '')}
-            >
-              {Icon ? <Icon size={24} /> : <Avatar user={me} size={27} />}
-            </button>
-          ),
-        )}
+        {[
+          ...mainNav.slice(0, 2),
+          ['create', 'Create', Plus],
+          mainNav[2],
+          ['profile/' + me.id, 'Profile'],
+        ].map(([key, label, Icon]) => (
+          <button
+            key={key}
+            aria-label={label}
+            onClick={() => go(key)}
+            className={(key === page ? 'current ' : '') + (key === 'create' ? 'new-post' : '')}
+          >
+            {Icon ? <Icon size={24} /> : <Avatar user={me} size={27} />}
+          </button>
+        ))}
       </nav>
     </>
   )
 }
 function Shell() {
-  const { s, me, go, act, page, id, modal, open, toast } = useApp()
+  const { me, go, page, id, modal, open } = useApp()
   const close = () => open('')
+  const screens = {
+    privacy: Privacy,
+    schedule: Scheduling,
+    notifications: Notifications,
+    finance: me.role === 'collector' ? Payments : Finance,
+    payments: me.role === 'studio' ? Finance : Payments,
+  }
+  const Screen =
+    screens[page] ||
+    (business.includes(page)
+      ? Business
+      : projects.includes(page)
+        ? Projects
+        : social.includes(page)
+          ? Social
+          : Gallery)
   return (
     <>
       <Header />
       <main>
         <div key={page + '/' + id + '/' + me.id} className={'content page-' + page}>
-          {business.includes(page) ? (
-            <Business />
-          ) : projects.includes(page) ? (
-            <Projects />
-          ) : social.includes(page) ? (
-            <Social />
-          ) : (
-            <Gallery />
-          )}
+          <Screen />
         </div>
       </main>
       {modal === 'menu' && (
-        <Modal title="Backpiece" onClose={close}>
+        <Modal title={<Wordmark variant="menu" onHome={() => go(homeFor(me.role))} />} onClose={close}>
           <Nav />
         </Modal>
       )}
       {['account', 'join'].includes(modal) && <Account close={close} />}
-      {modal === 'notifications' && (
-        <Modal title="Notifications" onClose={close}>
-          <div className="stack">
-            {s.notifications.length ? (
-              <button className="text-link" onClick={() => act('notifyRead')}>
-                Mark all as read
-              </button>
-            ) : (
-              <p className="muted">You’re all caught up.</p>
-            )}
-            {s.notifications.map((n) => (
-              <button
-                key={n.id}
-                className={'between notification ' + (n.read ? 'muted' : '')}
-                onClick={() => {
-                  act('notifyRead', { route: n.route })
-                  go(n.route)
-                }}
-              >
-                {n.text}
-                <small>{relative(n.created)}</small>
-              </button>
-            ))}
-          </div>
-        </Modal>
-      )}
     </>
   )
 }
@@ -392,7 +431,8 @@ export default function Page() {
     [error, setError] = useState('')
   const timer = useRef(),
     serial = useRef(0),
-    active = useRef(false)
+    active = useRef(false),
+    retry = useRef(null)
   const [page, rawId = ''] = route.split('/')
   let id = rawId
   try {
@@ -426,18 +466,36 @@ export default function Page() {
     const request = ++serial.current
     if (!reading) active.current = true
     try {
+      const payload = { ...fields, type, actor: me?.id }
+      // Reuse the same ID when retrying an ambiguous response, not for a new sale.
+      // Keep this in memory only and exclude credentials and files.
+      if (/^(project|finance|schedule|stripe)\./.test(type) && !payload.requestId) {
+        const fingerprint = JSON.stringify(payload)
+        if (retry.current?.fingerprint !== fingerprint)
+          retry.current = { fingerprint, requestId: crypto.randomUUID() }
+        payload.requestId = retry.current.requestId
+      }
       const response = await fetch('/api', {
         method: 'POST',
-        headers: { 'X-Backpiece': '1', ...(type === 'upload' ? {} : { 'Content-Type': 'application/json' }) },
-        body: type === 'upload' ? fields : JSON.stringify({ ...fields, type, actor: me?.id }),
+        headers: {
+          'X-Backpiece': '1',
+          ...(type === 'upload' ? {} : { 'Content-Type': 'application/json' }),
+        },
+        body: type === 'upload' ? fields : JSON.stringify(payload),
       })
       const data = await response.json()
+      if (!reading && response.status < 500) retry.current = null
       if (!response.ok) throw Error(data.error || 'Could not load Backpiece.')
       if (request === serial.current) {
         set(data.state)
         setError('')
       }
       if (data.result.message) toast(data.result.message)
+      if (['login', 'register', 'demo'].includes(type))
+        return {
+          ...data.result,
+          role: data.state.users.find((u) => u.id === data.state.me)?.role,
+        }
       return data.result
     } catch (e) {
       onError(e.message || 'Check your connection and try again.')
@@ -449,7 +507,7 @@ export default function Page() {
   useEffect(() => {
     function navigate() {
       const route = location.hash.slice(1)
-      setRoute(sections.includes(route.split('/')[0]) ? route : 'feed')
+      setRoute(route === 'analytics' ? 'finance' : sections.includes(route.split('/')[0]) ? route : 'feed')
       open('')
       window.scrollTo(0, 0)
     }
@@ -471,7 +529,7 @@ export default function Page() {
   if (!s)
     return (
       <div className="splash stack">
-        <div className="brand">Backpiece</div>
+        <Wordmark variant="auth" />
         {error ? (
           <>
             <p>{error}</p>

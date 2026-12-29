@@ -1,7 +1,8 @@
-// Run only against an isolated local server: this creates persistent test accounts.
+// Run only against an isolated local server sharing BACKPIECE_ACCEPTANCE_DATABASE_URL.
 import { request } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { issueRegistrationInvite, registrationFields } from './acceptance-invite.mjs'
 
 const origin = process.env.BASE_URL || 'http://localhost:3300'
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
@@ -11,7 +12,12 @@ const clients = []
 async function browser() {
   const http = await request.newContext({
     baseURL: origin,
-    extraHTTPHeaders: { 'X-Backpiece': '1', Origin: origin, 'Sec-Fetch-Site': 'same-origin' },
+    extraHTTPHeaders: {
+      'X-Backpiece': '1',
+      Origin: origin,
+      'Sec-Fetch-Site': 'same-origin',
+      'X-Real-Ip': crypto.randomUUID(),
+    },
   })
   clients.push(http)
   let actor
@@ -50,12 +56,32 @@ const credentials = (handle) => ({ email: `${handle}@example.invalid`, password 
 async function account(role) {
   const b = await browser()
   const handle = role + crypto.randomUUID().slice(0, 8)
-  const { state } = await b.act('register', { ...credentials(handle), handle, name: `${role} ${run}`, role })
+  const fields = registrationFields({
+    handle,
+    name: `${role} ${run}`,
+    role,
+    password,
+    invite: issueRegistrationInvite(`${handle}@example.invalid`),
+  })
+  const { state } = await b.act('register', fields)
   assert.equal(state.demo, false)
   b.handle = handle
   return b
 }
 try {
+  const reject = await browser()
+  const handle = 'reject' + crypto.randomUUID().slice(0, 8)
+  await reject.act(
+    'register',
+    { ...registrationFields({ handle, name: 'Reject', role: 'collector', password, invite: 'f'.repeat(64) }) },
+    false,
+  )
+  const bare = await browser()
+  await bare.act(
+    'register',
+    { ...credentials(handle), handle, name: 'Bare', role: 'collector', adult: 'yes' },
+    false,
+  )
   const artist = await account('artist'),
     client = await account('collector'),
     other = await account('collector')
@@ -170,7 +196,7 @@ try {
   assert.equal(completed.balance, 0)
   assert.deepEqual(
     completed.ledger.map((e) => e.kind),
-    ['deposit', 'purchase', 'session', 'payment'],
+    ['deposit', 'purchase', 'session', 'completion', 'payment'],
   )
   assert.equal(await fresh.media(design), 200)
   console.log(

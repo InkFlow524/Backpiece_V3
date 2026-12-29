@@ -41,7 +41,7 @@ export function Byline({ user, sub, size = 38 }) {
 }
 export function Follow({ user }) {
   const { me, act } = useApp()
-  if (user.id === me.id) return null
+  if (user.id === me.id || user.unavailable) return null
   const following = user.followers.includes(me.id)
   return (
     <button
@@ -71,7 +71,7 @@ export function Modal({ title, onClose, children }) {
       ref={ref}
       className="modal"
       onCancel={onClose}
-      aria-label={title}
+      aria-label={typeof title === 'string' ? title : 'Backpiece menu'}
       onClick={(e) => {
         if (e.target === ref.current) onClose()
       }}
@@ -101,22 +101,25 @@ async function scale(file) {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(Error('Unsupported photo.'))), 'image/jpeg', 0.9),
   )
 }
-export function Upload({ value, onChange, label = 'Add a photo' }) {
+export function Upload({ value, onChange, label = 'Add a photo', purpose, onBusy }) {
   const { act, toast, me } = useApp()
   const [loading, set] = useState(false)
   async function upload(file) {
     if (!file) return
     set(true)
+    onBusy?.(true)
     try {
       const data = new FormData()
       data.append('file', await scale(file), 'image.jpg')
       data.append('actor', me.id)
+      if (purpose === 'receipt') data.append('purpose', purpose)
       const result = await act('upload', data)
       if (result) onChange(result.src)
     } catch (e) {
       toast(e.name === 'InvalidStateError' ? 'Choose a JPEG, PNG or WebP image.' : e.message)
     } finally {
       set(false)
+      onBusy?.(false)
     }
   }
   return (

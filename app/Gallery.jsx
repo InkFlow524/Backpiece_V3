@@ -23,6 +23,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { useApp, Modal, Byline, Follow, Avatar, Tabs, Empty, relative } from './ui'
+import { SafetyActions } from './Privacy'
 
 export function BoardForm({ post, board, done }) {
   const { act } = useApp()
@@ -32,7 +33,14 @@ export function BoardForm({ post, board, done }) {
       onSubmit={async (e) => {
         e.preventDefault()
         const fields = Object.fromEntries(new FormData(e.currentTarget))
-        if (await act(board ? 'boardEdit' : 'board', { ...fields, id: post?.id, board: board?.id })) done()
+        if (
+          await act(board ? 'boardEdit' : 'board', {
+            ...fields,
+            id: post?.id,
+            board: board?.id,
+          })
+        )
+          done()
       }}
     >
       <label>
@@ -282,7 +290,9 @@ function Detail() {
                   <ChevronRight />
                 </button>
               </div>
-              <span className="edition">{photo === 0 ? 'Cover' : `Progress ${photo} / ${images.length - 1}`}</span>
+              <span className="edition">
+                {photo === 0 ? 'Cover' : `Progress ${photo} / ${images.length - 1}`}
+              </span>
             </>
           )}
         </div>
@@ -344,6 +354,7 @@ function Detail() {
             </label>
           )}
           <Actions post={p} onComment={() => document.getElementById('comment').focus()} />
+          {!mine && <SafetyActions user={user} post={p} />}
           <form
             className="row"
             onSubmit={async (e) => {
@@ -404,7 +415,7 @@ function Browse() {
     [filters, set] = useState({})
   const people = ['Artists', 'Studios', 'Collectors'].includes(tab)
   const city = filters.city || (tab === 'Nearby' ? me.location.split(',')[0] : '')
-  const valid = (u) => match(city, u.location) && (!filters.open || u.open)
+  const valid = (u) => u && !u.unavailable && match(city, u.location) && (!filters.open || u.open)
   const users = s.users.filter(
     (u) =>
       valid(u) &&
@@ -414,7 +425,11 @@ function Browse() {
   )
   const posts = s.posts.filter((p) => {
     const artist = s.users.find((u) => u.id === p.author)
-    if (!valid(artist) || !match(filters.style || '', p.style) || !match(filters.placement || '', p.placement))
+    if (
+      !valid(artist) ||
+      !match(filters.style || '', p.style) ||
+      !match(filters.placement || '', p.placement)
+    )
       return false
     if ((flash || tab === 'Flash') !== (p.kind === 'flash')) return false
     if (tab === 'Following' && !artist.followers.includes(me.id)) return false
@@ -464,7 +479,9 @@ function Browse() {
             <Search size={19} />
             <input
               aria-label="Search"
-              placeholder={flash ? 'Search designs, styles, placement…' : 'Search artists, styles, placement…'}
+              placeholder={
+                flash ? 'Search designs, styles, placement…' : 'Search artists, styles, placement…'
+              }
               value={q}
               onChange={(e) => search(e.target.value)}
             />
@@ -489,7 +506,11 @@ function Browse() {
             {active || null}
           </button>
           {feed && (
-            <button aria-label="Switch layout" className="icon-btn layout-toggle" onClick={() => toggle(!grid)}>
+            <button
+              aria-label="Switch layout"
+              className="icon-btn layout-toggle"
+              onClick={() => toggle(!grid)}
+            >
               {grid ? <PanelsTopLeft size={20} /> : <Grid2X2 size={20} />}
             </button>
           )}
@@ -516,11 +537,28 @@ function Browse() {
                 <Follow user={u} />
               </div>
               <p className="muted">{u.styles.slice(0, 3).join(' · ')}</p>
-              {u.role === 'artist' && <span className="eyebrow">{u.open ? 'Books open' : 'Books closed'}</span>}
+              {u.role === 'artist' && (
+                <span className="eyebrow">{u.open ? 'Books open' : 'Books closed'}</span>
+              )}
             </article>
           ))}
           {!users.length && <Empty title="No matches" />}
         </div>
+      ) : feed && !s.demo && !s.posts.length ? (
+        <Empty title="Welcome to Backpiece">
+          <p>This is your invited network. Your demo artwork and conversations stay separate.</p>
+          <div className="row wrap">
+            <button
+              className="btn primary"
+              onClick={() => go(me.role === 'collector' ? 'discover' : 'create')}
+            >
+              {me.role === 'collector' ? 'Find artists' : 'Share your first piece'}
+            </button>
+            <button className="btn ghost" onClick={() => go('settings')}>
+              Edit profile
+            </button>
+          </div>
+        </Empty>
       ) : (
         <Grid posts={posts} feed={feed} compact={grid} />
       )}
@@ -550,7 +588,11 @@ function Browse() {
             {!people && (
               <label>
                 Body placement
-                <input name="placement" placeholder="Forearm, back, chest…" defaultValue={filters.placement} />
+                <input
+                  name="placement"
+                  placeholder="Forearm, back, chest…"
+                  defaultValue={filters.placement}
+                />
               </label>
             )}
             <label className="check">

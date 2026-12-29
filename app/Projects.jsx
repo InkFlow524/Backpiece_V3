@@ -7,7 +7,6 @@ import {
   CalendarDays,
   CalendarPlus,
   Check,
-  ChevronLeft,
   ChevronRight,
   CircleCheck,
   CreditCard,
@@ -26,9 +25,15 @@ import {
   Wallet,
 } from 'lucide-react'
 import { useApp, Avatar, Upload, Modal } from './ui'
+import { BookingDialog } from './Scheduling'
+import { ProjectShowcase } from './Community'
+import { ProjectDocuments } from './finance/commercial/index'
+import { ProjectPayments, FlashCheckout, ProjectCheckout } from './payments/Payments'
+import SessionCheckout, { PaymentMethod } from './SessionCheckout'
+import { projectFinance, formatCents, prorate, toCents } from '../lib/finance.mjs'
 import './projects.css'
 
-const money = (n) => `$${n.toLocaleString('en-US')}`
+const money = (n) => formatCents(toCents(n))
 const duration = (minutes) =>
   [
     Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h` : '',
@@ -44,12 +49,10 @@ const date = (iso, time = false) =>
     year: 'numeric',
     ...(time ? { hour: 'numeric', minute: '2-digit' } : {}),
   })
-const localTime = (value) => {
-  const d = new Date(value)
-  return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-}
 const nextAppointment = (p) =>
-  p.appointments.filter((a) => a.status === 'scheduled').sort((a, b) => a.start.localeCompare(b.start))[0]
+  p.appointments
+    .filter((a) => a.status === 'scheduled' && a.kind !== 'consult')
+    .sort((a, b) => a.start.localeCompare(b.start))[0]
 const totalMinutes = (p) => p.sessions.reduce((sum, item) => sum + item.minutes, 0)
 const statuses = {
   requested: 'Consultation',
@@ -73,6 +76,9 @@ const records = {
   purchase: 'Hours purchased',
   adjustment: 'Adjustment',
   correction: 'Correction',
+  tip: 'Tip',
+  refund: 'Refund',
+  completion: 'Completion',
 }
 const names = {
   accept: 'Accept consultation',
@@ -82,6 +88,7 @@ const names = {
   book: 'Book appointment',
   cancelAppointment: 'Cancel appointment',
   session: 'Record session',
+  collect: 'Record payment',
   complete: 'Complete project',
   offer: 'Offer a block',
   purchase: 'Buy hours',
@@ -173,40 +180,43 @@ function Nav({ page }) {
   )
 }
 
-function TestPayment({ amount, label }) {
-  return (
-    <div className="pj-checkout">
-      <span className="eyebrow">
-        <CreditCard size={15} /> Test checkout
-      </span>
-      <div className="between">
-        <span>{label}</span>
-        <b>{money(amount)}</b>
-      </div>
-      <small>Simulated payment. No card needed and no money will move.</small>
-      <input type="hidden" name="amount" value={amount} />
-      <input type="hidden" name="checkout" value="test" />
-    </div>
-  )
-}
-
 function Form({ type, data, done, children, submit, icon: Icon = Check }) {
   const { act } = useApp()
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const guard = useRef(false)
   async function send(e) {
     e.preventDefault()
     if (guard.current) return
+    const invalid = e.currentTarget.querySelector('.pj-checkout [role=alert]')
+    if (invalid) return invalid.scrollIntoView({ block: 'center' })
+    if (e.currentTarget.querySelector('.upload input:disabled'))
+      return setError('Wait for the photo to finish uploading.')
+    setError('')
     guard.current = true
     setBusy(true)
     const fields = Object.fromEntries(new FormData(e.currentTarget))
-    for (const key of ['amount', 'minutes', 'used', 'estimated', 'price', 'deposit', 'budget']) {
+    for (const key of [
+      'amount',
+      'minutes',
+      'used',
+      'estimated',
+      'price',
+      'deposit',
+      'budget',
+      'chargeCents',
+      'paymentCents',
+      'tipCents',
+      'depositAppliedCents',
+      'nextMinutes',
+      'ledgerSize',
+    ]) {
       if (key in fields) fields[key] = Number(fields[key])
     }
-    if (fields.start) fields.start = new Date(fields.start).toISOString()
-    if (fields.private) fields.private = true
+    if (fields.nextStart) fields.nextStart = new Date(fields.nextStart).toISOString()
+    for (const key of ['private', 'finish', 'receipt']) if (fields[key]) fields[key] = true
     try {
-      const result = await act(`project.${type}`, { ...fields, ...data })
+      const result = await act(`project.${type}`, { ...fields, ...data }, setError)
       if (result) done(result)
     } finally {
       guard.current = false
@@ -216,6 +226,11 @@ function Form({ type, data, done, children, submit, icon: Icon = Check }) {
   return (
     <form className="stack pj-form" onSubmit={send}>
       {children}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       <button className="btn primary" disabled={busy}>
         <Icon size={17} />
         {busy ? 'Saving…' : submit}
@@ -238,6 +253,7 @@ function Quote({ p }) {
           <input
             name="price"
             type="number"
+            step=".01"
             min="1"
             max="1000000"
             placeholder="800"
@@ -248,7 +264,15 @@ function Quote({ p }) {
         </label>
         <label>
           Deposit ($)
-          <input name="deposit" type="number" min="0" max={price || 1000000} defaultValue="0" required />
+          <input
+            name="deposit"
+            type="number"
+            step=".01"
+            min="0"
+            max={price || 1000000}
+            defaultValue="0"
+            required
+          />
         </label>
       </div>
     </>
@@ -263,7 +287,9 @@ function Intake({ manual = false }) {
     return (
       <Empty title="Consultations unavailable">
         <p className="muted">
-          {me.role !== 'collector' ? 'Collectors can request a consultation.' : 'This artist’s books are closed.'}
+          {me.role !== 'collector'
+            ? 'Collectors can request a consultation.'
+            : 'This artist’s books are closed.'}
         </p>
         <LinkButton to="discover">Discover artists</LinkButton>
       </Empty>
@@ -279,7 +305,9 @@ function Intake({ manual = false }) {
         {!manual && (
           <Person
             id={id}
-            detail={[artist.location, artist.rate && `${money(artist.rate)}/hour`].filter(Boolean).join(' · ')}
+            detail={[artist.location, artist.rate && `${money(artist.rate)}/hour`]
+              .filter(Boolean)
+              .join(' · ')}
             size={50}
           />
         )}
@@ -297,7 +325,7 @@ function Intake({ manual = false }) {
                   Choose a client
                 </option>
                 {s.users
-                  .filter((u) => u.role === 'collector')
+                  .filter((u) => u.role === 'collector' && !u.unavailable)
                   .map((u) => (
                     <option value={u.id} key={u.id}>
                       {u.name} · {u.handle}
@@ -336,7 +364,7 @@ function Intake({ manual = false }) {
             {!manual && (
               <label>
                 Budget ($)
-                <input type="number" name="budget" min="0" max="1000000" placeholder="Optional" />
+                <input type="number" name="budget" min="0" step=".01" max="1000000" placeholder="Optional" />
               </label>
             )}
           </div>
@@ -389,41 +417,16 @@ function Claim() {
         <ProjectImage src={post.image} />
         <div className="stack">
           <span className="eyebrow">
-            {post.exclusive ? 'Exclusive · 1 of 1' : limit ? `Limited edition · ${left} left` : 'Repeatable flash'}
+            {post.exclusive
+              ? 'Exclusive · 1 of 1'
+              : limit
+                ? `Limited edition · ${left} left`
+                : 'Repeatable flash'}
           </span>
           <h1>{post.title}</h1>
           <Person id={post.author} detail="Artist" />
           <div className="panel">
-            <Form
-              type="claim"
-              data={{ post: post.id, price: post.price }}
-              done={(r) => go(`project/${r.id}`)}
-              submit={post.deposit ? `Pay ${money(post.deposit)} test deposit & claim` : 'Confirm claim'}
-            >
-              <label>
-                Placement
-                <input name="placement" defaultValue={post.placement} maxLength={120} required />
-              </label>
-              <label>
-                Message to the artist
-                <textarea
-                  name="description"
-                  maxLength={2000}
-                  placeholder="Sizing, availability or questions"
-                  rows={3}
-                />
-              </label>
-              <div className="between">
-                <span>Design price</span>
-                <strong>{money(post.price)}</strong>
-              </div>
-              <div className="between muted">
-                <span>Remaining after deposit</span>
-                <span>{money(post.price - post.deposit)}</span>
-              </div>
-              <TestPayment amount={post.deposit} label="Deposit due now" />
-              <small>Confirm to create your project, then choose an appointment.</small>
-            </Form>
+            <FlashCheckout post={post} />
           </div>
         </div>
       </div>
@@ -431,133 +434,42 @@ function Claim() {
   )
 }
 
-function BookingFields({ item }) {
-  const tomorrow = new Date()
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  tomorrow.setHours(13, 0, 0, 0)
-  return (
-    <>
-      <label>
-        Appointment date & time
-        <input
-          type="datetime-local"
-          name="start"
-          required
-          min={localTime(Date.now())}
-          defaultValue={localTime(item?.start || tomorrow)}
-        />
-      </label>
-      <small>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>
-      <label>
-        Length (minutes)
-        <input type="number" name="minutes" min="15" max="720" required defaultValue={item?.minutes || 120} />
-      </label>
-      <label>
-        Details
-        <textarea
-          name="note"
-          defaultValue={item?.note}
-          maxLength={500}
-          rows={3}
-          placeholder="What’s planned for this session?"
-        />
-      </label>
-    </>
+function BlockFields({ p, offer }) {
+  const remaining = projectFinance(p).balanceCents
+  const [hours, setHours] = useState(
+    Math.max(0.25, Math.min(2, Math.floor((remaining * 4) / toCents(p.rate)) / 4)),
   )
-}
-
-function SessionFields({ p, item }) {
-  const [minutes, setMinutes] = useState(item?.minutes || 120)
-  const [used, setUsed] = useState(null)
-  const cap = Math.min(Number(minutes), p.balance)
+  const amount = Math.min(remaining, prorate(toCents(p.rate), Math.max(0, Math.round(hours * 60)), 60)) / 100
   return (
     <>
-      {item && (
-        <span className="row muted">
-          <CalendarDays size={16} />
-          {date(item.start, true)}
-        </span>
-      )}
+      <small>Blocks count toward the quote and cannot exceed the remaining {formatCents(remaining)}.</small>
       <label>
-        Actual duration (minutes)
+        Block size (hours)
         <input
           type="number"
-          min="1"
-          max="720"
-          value={minutes}
-          name="minutes"
+          step=".25"
+          min=".25"
+          max="100"
+          value={hours}
+          onChange={(e) => setHours(e.target.value)}
           required
-          onChange={(e) => {
-            setMinutes(e.target.value)
-            setUsed(null)
-          }}
         />
       </label>
-      <div className="pj-checkout">
-        <div className="between">
-          <b>Hour Bank</b>
-          <span>{duration(p.balance)} available</span>
-        </div>
-        <label>
-          Deduct (minutes)
-          <input
-            name="used"
-            type="number"
-            value={used ?? cap}
-            min="0"
-            max={cap}
-            onChange={(e) => setUsed(e.target.value)}
-            required
-          />
-        </label>
-        <small>{duration(Math.max(0, p.balance - (used ?? cap)))} remaining after this session</small>
-      </div>
-    </>
-  )
-}
-
-function BlockFields({ p, artist, item, offer }) {
-  const [hours, setHours] = useState(2)
-  const amount = item ? item.amount : Math.round(hours * p.rate)
-  return (
-    <>
-      {item ? (
-        <p>
-          {duration(item.minutes)} block · {item.note || p.title}
-        </p>
-      ) : (
-        <>
-          <label>
-            Block size (hours)
-            <input
-              type="number"
-              step=".25"
-              min=".25"
-              max="100"
-              value={hours}
-              onChange={(e) => setHours(e.target.value)}
-              required
-            />
-          </label>
-          <input type="hidden" name="minutes" value={hours * 60} />
-        </>
-      )}
-      {artist ? (
-        <label>
-          {offer ? 'Offer price' : 'Amount received'} ($)
-          <input
-            name="amount"
-            type="number"
-            min="1"
-            max="1000000"
-            key={amount}
-            defaultValue={amount || ''}
-            required
-          />
-        </label>
-      ) : (
-        <TestPayment amount={amount} label={item ? 'Artist offer' : `${money(p.rate)} / hour`} />
-      )}
+      <input type="hidden" name="minutes" value={hours * 60} />
+      <label>
+        {offer ? 'Offer price' : 'Amount received'} ($)
+        <input
+          name="amount"
+          type="number"
+          min=".01"
+          step=".01"
+          max={remaining / 100}
+          key={amount}
+          defaultValue={amount || ''}
+          required
+        />
+      </label>
+      {!offer && <PaymentMethod />}
       <small>
         {offer
           ? 'The collector can purchase this block from their Hour Bank.'
@@ -572,19 +484,26 @@ function ActionModal({ p, type, item, close }) {
   const [image, setImage] = useState('')
   const artist = p.artist === me.id
   const deposit = p.status === 'accepted'
-  const modal =
-    type === 'book' && item
-      ? 'Reschedule appointment'
-      : type === 'purchase' && artist
-        ? 'Record purchase'
-        : names[type]
+  if (type === 'book') return <BookingDialog project={p} item={item} onClose={close} />
+  if (!artist && ['pay', 'purchase'].includes(type))
+    return (
+      <Modal title={names[type]} onClose={close}>
+        <ProjectCheckout
+          project={p}
+          purpose={type === 'purchase' ? 'hours' : deposit ? 'deposit' : 'final'}
+          offer={item}
+          onDone={close}
+        />
+      </Modal>
+    )
+  const modal = type === 'purchase' ? 'Record purchase' : names[type]
   const data = { id: p.id, image }
-  if (type === 'pay') data.purpose = deposit ? 'deposit' : 'balance'
-  if (['book', 'session', 'cancelAppointment'].includes(type)) data.appointment = item?.id
+  if (['collect', 'session', 'cancelAppointment'].includes(type)) data.appointment = item?.id
   if (type === 'correct') data.entry = item.id
   if (type === 'purchase') data.offer = item?.id
   if (type === 'shareDraft') data.material = item.id
-  const needsNote = ['correct', 'adjust', 'aftercare', 'note'].includes(type) || (type === 'purchase' && artist)
+  const needsNote =
+    ['correct', 'adjust', 'aftercare', 'note'].includes(type) || (type === 'purchase' && artist)
   const showNote = !['pay', 'book', 'shareDraft'].includes(type) && (type !== 'purchase' || artist)
   const warning = {
     cancel:
@@ -604,28 +523,15 @@ function ActionModal({ p, type, item, close }) {
           type={type}
           data={data}
           done={close}
-          submit={
-            type === 'pay'
-              ? `Pay ${money(deposit ? p.deposit : p.price - p.paid)} · test`
-              : type === 'session'
-                ? 'Save session & update bank'
-                : modal
-          }
+          submit={type === 'session' ? 'Save session & update bank' : modal}
         >
           <strong>{p.title}</strong>
           {warning && <p className="muted">{warning}</p>}
           {type === 'accept' && <Quote p={p} />}
-          {type === 'book' && <BookingFields item={item} />}
-          {type === 'session' && <SessionFields item={item} p={p} />}
-          {type === 'pay' && (
-            <TestPayment
-              amount={deposit ? p.deposit : p.price - p.paid}
-              label={deposit ? 'Booking deposit' : 'Remaining balance'}
-            />
+          {['session', 'collect', 'complete'].includes(type) && (
+            <SessionCheckout project={p} item={item} type={type} />
           )}
-          {['purchase', 'offer'].includes(type) && (
-            <BlockFields p={p} artist={artist} item={item} offer={type === 'offer'} />
-          )}
+          {['purchase', 'offer'].includes(type) && <BlockFields p={p} offer={type === 'offer'} />}
           {type === 'adjust' && (
             <label>
               Change in minutes
@@ -664,7 +570,11 @@ function ActionModal({ p, type, item, close }) {
               value={image}
               onChange={setImage}
               label={
-                type === 'session' ? 'Progress photo' : type === 'complete' ? 'Completed artwork' : 'Upload image'
+                type === 'session'
+                  ? 'Progress photo'
+                  : type === 'complete'
+                    ? 'Completed artwork'
+                    : 'Upload image'
               }
             />
           )}
@@ -709,7 +619,7 @@ function Open({ show, type, item, children, icon: Icon, style = 'ghost small' })
   )
 }
 
-function Appointment({ p, item, show, link = false }) {
+function Appointment({ p, item, show }) {
   const { me } = useApp()
   const when = new Date(item.start)
   return (
@@ -719,25 +629,23 @@ function Appointment({ p, item, show, link = false }) {
         <b>{when.getDate()}</b>
       </div>
       <div className="stack pj-tight">
-        {link &&
-          (me.role === 'studio' ? (
-            <strong>{p.title}</strong>
-          ) : (
-            <LinkButton to={`project/${p.id}`} className="row">
-              <strong>{p.title}</strong>
-              <ArrowUpRight size={15} />
-            </LinkButton>
-          ))}
+        {item.kind === 'consult' && <span className="eyebrow">Consultation</span>}
         <b>
           {date(item.start, true)} · {duration(item.minutes)}
         </b>
         {item.note && <p className="muted">{item.note}</p>}
         {item.status === 'scheduled' ? (
           <div className="row pj-wrap">
-            {me.id === p.artist && (
+            {me.id === p.artist && p.status === 'active' && item.kind !== 'consult' && (
               <Open show={show} type="session" item={item} style="primary small">
                 Finish session
               </Open>
+            )}
+            {me.id === p.artist && p.status === 'active' && <Open show={show} type="collect" item={item} />}
+            {item.kind === 'consult' && (
+              <LinkButton to="schedule" className="btn ghost small">
+                Calendar
+              </LinkButton>
             )}
             <Open show={show} type="book" item={item}>
               Reschedule
@@ -746,9 +654,17 @@ function Appointment({ p, item, show, link = false }) {
               Cancel
             </Open>
           </div>
+        ) : item.status === 'pending' ? (
+          <LinkButton to="schedule" className="text-link">
+            Pending approval · View calendar
+          </LinkButton>
         ) : (
           <small>
-            {item.status === 'completed' ? 'Completed' : `Cancelled${item.reason ? ` · ${item.reason}` : ''}`}
+            {item.status === 'completed'
+              ? 'Completed'
+              : item.status === 'no-show'
+                ? 'No-show'
+                : `Cancelled${item.reason ? ` · ${item.reason}` : ''}`}
           </small>
         )}
       </div>
@@ -763,10 +679,14 @@ function Bank({ p, show }) {
   const reversed = new Set(p.ledger.map((e) => e.reverses).filter(Boolean))
   const sum = (kind) =>
     Math.abs(
-      p.ledger.reduce((sum, item) => sum + (item.kind === kind && !reversed.has(item.id) ? item.minutes : 0), 0),
+      p.ledger.reduce(
+        (sum, item) => sum + (item.kind === kind && !reversed.has(item.id) ? item.minutes : 0),
+        0,
+      ),
     )
   const bought = sum('purchase')
   const used = sum('session')
+  const { balanceCents, bankCents } = projectFinance(p)
   return (
     <div className="stack">
       <div className="panel stack">
@@ -781,18 +701,31 @@ function Bank({ p, show }) {
             ['Remaining', duration(p.balance)],
           ]}
         />
-        <progress className="pj-meter" aria-label="Hours used" max={Math.max(used + p.balance, 1)} value={used} />
+        <progress
+          className="pj-meter"
+          aria-label="Hours used"
+          max={Math.max(used + p.balance, 1)}
+          value={used}
+        />
+        <small>
+          {formatCents(bankCents)} in unused time.{' '}
+          {active &&
+            (balanceCents
+              ? `A new block can’t exceed the remaining ${formatCents(balanceCents)} on this project.`
+              : 'No project balance remains for another block.')}
+        </small>
         {p.balance !== bought - used && <small>Net adjustments: {signed(p.balance - bought + used)}</small>}
         {active && (
           <div className="row pj-wrap">
-            {(artist || p.rate > 0) && (
-              <Open show={show} type="purchase" style="primary" icon={Plus}>
-                {artist ? 'Record purchase' : 'Buy hours'}
-              </Open>
-            )}
+            {balanceCents > 0 &&
+              (artist || (p.rate > 0 && balanceCents >= prorate(toCents(p.rate), 15, 60))) && (
+                <Open show={show} type="purchase" style="primary" icon={Plus}>
+                  {artist ? 'Record purchase' : 'Buy hours'}
+                </Open>
+              )}
             {artist && (
               <>
-                <Open show={show} type="offer" style="ghost" />
+                {balanceCents > 0 && <Open show={show} type="offer" style="ghost" />}
                 <Open show={show} type="adjust" style="ghost" />
               </>
             )}
@@ -809,7 +742,9 @@ function Bank({ p, show }) {
                   </strong>
                   <small>{o.note || 'Hour block offer'}</small>
                 </div>
-                {artist ? (
+                {toCents(o.amount) > balanceCents ? (
+                  <small>Above remaining balance</small>
+                ) : artist ? (
                   <small>Offered to client</small>
                 ) : (
                   <Open show={show} type="purchase" item={o} style="primary small">
@@ -843,17 +778,19 @@ function Bank({ p, show }) {
               </div>
               <div className="pj-end">
                 {item.minutes !== 0 && <strong>{signed(item.minutes)}</strong>}
-                {item.amount !== 0 && (
-                  <span>
-                    {item.amount < 0 && '−'}
-                    {money(Math.abs(item.amount))}
-                  </span>
-                )}
-                {artist && active && item.minutes !== 0 && !original && !reversed.has(item.id) && (
-                  <Open show={show} type="correct" item={item} icon={RotateCcw}>
-                    Reverse
-                  </Open>
-                )}
+                {item.cashCents !== 0 && <span>{formatCents(item.cashCents)}</span>}
+                {item.tipCents !== 0 && <small>Incl. {formatCents(item.tipCents)} tip</small>}
+                {artist &&
+                  active &&
+                  !item.managed &&
+                  ['purchase', 'adjustment', 'session'].includes(item.kind) &&
+                  item.minutes !== 0 &&
+                  !original &&
+                  !reversed.has(item.id) && (
+                    <Open show={show} type="correct" item={item} icon={RotateCcw}>
+                      Reverse
+                    </Open>
+                  )}
               </div>
             </div>
           )
@@ -902,7 +839,9 @@ function Artwork({ p, show }) {
         <h2>Project images</h2>
         <Open show={show} type="material" icon={ImagePlus} style="primary small" />
       </div>
-      <small>Shared only with the project participants. Private drafts are visible to the artist alone.</small>
+      <small>
+        Shared only with the project participants. Private drafts are visible to the artist alone.
+      </small>
       {!images.length && <Empty icon={Images} title="No images added yet" />}
       <div className="pj-art">
         {images.map((item) => (
@@ -921,16 +860,7 @@ function Artwork({ p, show }) {
                 </small>
                 <Open show={show} type="shareDraft" item={item} />
               </>
-            ) : (
-              item.author === me.id &&
-              ['work', 'progress', 'healed'].includes(item.kind) &&
-              item.image.startsWith('/api/media/') && (
-                <LinkButton to={`create/${p.id}~${item.id}`} className="btn ghost small">
-                  Create post
-                  <ArrowUpRight size={14} />
-                </LinkButton>
-              )
-            )}
+            ) : null}
           </div>
         ))}
       </div>
@@ -996,9 +926,9 @@ function Overview({ p, show }) {
   const artist = p.artist === me.id
   const active = p.status === 'active'
   const scheduled = p.appointments
-    .filter((item) => item.status === 'scheduled')
+    .filter((item) => ['pending', 'scheduled'].includes(item.status))
     .sort((a, b) => a.start.localeCompare(b.start))
-  const cancelled = p.appointments.filter((item) => item.status === 'cancelled')
+  const cancelled = p.appointments.filter((item) => ['cancelled', 'no-show'].includes(item.status))
   return (
     <>
       <div className="panel stack">
@@ -1070,6 +1000,12 @@ function Overview({ p, show }) {
                   </b>
                   <small>{date(item.created)} · Completed</small>
                   {appt && <small>Booked for {date(appt.start, true)}</small>}
+                  {item.checkout && (
+                    <small>
+                      {formatCents(item.checkout.chargeCents)} service ·{' '}
+                      {formatCents(item.checkout.paymentCents + item.checkout.tipCents)} received at checkout
+                    </small>
+                  )}
                   <p>{item.note}</p>
                 </div>
               </div>
@@ -1077,7 +1013,7 @@ function Overview({ p, show }) {
           })}
           {cancelled.length > 0 && (
             <details>
-              <summary>Cancelled & rescheduled ({cancelled.length})</summary>
+              <summary>Cancelled, missed & rescheduled ({cancelled.length})</summary>
               {cancelled.map((item) => (
                 <Appointment key={item.id} item={item} p={p} show={show} />
               ))}
@@ -1085,6 +1021,13 @@ function Overview({ p, show }) {
           )}
         </div>
       )}
+      {!!p.price && (
+        <>
+          <ProjectPayments project={p} />
+          <ProjectDocuments project={p} />
+        </>
+      )}
+      <ProjectShowcase project={p} />
       <div className="panel stack">
         <h2>Project timeline</h2>
         <div className="pj-timeline">
@@ -1121,7 +1064,8 @@ function Detail({ p, show }) {
     ...(artist ? ['Private notes'] : []),
   ]
   const current = tabs.includes(tab) ? tab : 'Overview'
-  const due = Math.max(0, p.price - p.paid)
+  const balance = projectFinance(p)
+  const due = balance.balanceCents
   return (
     <>
       <LinkButton to="projects" className="row muted">
@@ -1147,17 +1091,29 @@ function Detail({ p, show }) {
           )}
           {accepted && !artist && (
             <Open show={show} type="pay" style="primary" icon={CreditCard}>
-              Pay {money(p.deposit)} deposit
+              Pay {money(balance.depositDueCents / 100)} deposit
             </Open>
           )}
-          {accepted && artist && <span className="muted">Awaiting {money(p.deposit)} deposit</span>}
+          {accepted && artist && (
+            <span className="muted">Awaiting {money(balance.depositDueCents / 100)} deposit</span>
+          )}
           {requested && !artist && <span className="muted">Awaiting artist response</span>}
           {active && artist && (
             <Open show={show} type="session" item={next} icon={Check} style="primary">
               Record session
             </Open>
           )}
-          {active && <Open show={show} type="book" icon={CalendarPlus} style={artist ? 'ghost' : 'primary'} />}
+          {active && (
+            <Open show={show} type="book" icon={CalendarPlus} style={artist ? 'ghost' : 'primary'} />
+          )}
+          {(accepted || requested) && (
+            <Open show={show} type="book" icon={CalendarPlus}>
+              Book consultation
+            </Open>
+          )}
+          {artist && (accepted || active || finished) && (
+            <Open show={show} type="collect" icon={CreditCard} style="ghost" />
+          )}
         </div>
       </header>
       <div className="pj-layout">
@@ -1210,16 +1166,28 @@ function Detail({ p, show }) {
                 <b>{money(p.price)}</b>
               </div>
               <div className="between">
-                <span>Deposit {accepted ? 'due' : 'paid'}</span>
-                <b>{money(p.ledger.find((e) => e.kind === 'deposit')?.amount || (accepted ? p.deposit : 0))}</b>
+                <span>Deposit {accepted ? 'due' : 'held'}</span>
+                <b>{formatCents(accepted ? balance.depositDueCents : balance.depositCents)}</b>
               </div>
               <div className="between">
-                <span>Total paid</span>
-                <b>{money(p.paid)}</b>
+                <span>Paid toward price</span>
+                <b>{formatCents(balance.paidCents)}</b>
               </div>
+              {!!balance.tipCents && (
+                <div className="between">
+                  <span>Tips</span>
+                  <b>{formatCents(balance.tipCents)}</b>
+                </div>
+              )}
+              {!!balance.outstandingCents && (
+                <div className="between">
+                  <span>Unpaid work</span>
+                  <b>{formatCents(balance.outstandingCents)}</b>
+                </div>
+              )}
               <div className="pj-line between">
-                <b>{p.paid > p.price ? 'Above estimate' : 'Remaining'}</b>
-                <b>{money(Math.abs(p.price - p.paid))}</b>
+                <b>{balance.paidCents > balance.priceCents ? 'Above estimate' : 'Remaining'}</b>
+                <b>{formatCents(Math.max(balance.paidCents - balance.priceCents, due))}</b>
               </div>
               {!artist && due > 0 && (active || finished) && (
                 <Open show={show} type="pay" icon={CreditCard} style="ghost">
@@ -1354,136 +1322,15 @@ function ProjectList({ projects, create }) {
   )
 }
 
-function Month({ rows, selected, onSelect }) {
-  const [month, change] = useState(() => new Date(rows[0]?.item.start || Date.now()))
-  const year = month.getFullYear(),
-    index = month.getMonth()
-  const first = new Date(year, index, 1)
-  const days = new Date(year, index + 1, 0).getDate()
-  const today = new Date().toDateString()
-  const move = (step) => {
-    change(new Date(year, index + step, 1))
-    onSelect('')
-  }
-  return (
-    <div className="panel pj-month">
-      <div className="between">
-        <button className="icon-btn" aria-label="Previous month" onClick={() => move(-1)}>
-          <ChevronLeft size={18} />
-        </button>
-        <h3>{month.toLocaleString('en-US', { month: 'long', year: 'numeric' })}</h3>
-        <button className="icon-btn" aria-label="Next month" onClick={() => move(1)}>
-          <ChevronRight size={18} />
-        </button>
-      </div>
-      <div className="pj-month-grid">
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((label) => (
-          <small key={label}>{label}</small>
-        ))}
-        {Array.from({ length: days }, (_, i) => {
-          const day = new Date(year, index, i + 1).toDateString()
-          const count = rows.filter((r) => new Date(r.item.start).toDateString() === day).length
-          return (
-            <button
-              key={day}
-              aria-label={`${day}, ${count} appointments`}
-              aria-current={today === day ? 'date' : undefined}
-              aria-pressed={selected === day}
-              style={{ gridColumnStart: i === 0 ? first.getDay() + 1 : undefined }}
-              onClick={() => onSelect(day === selected ? '' : day)}
-            >
-              {i + 1}
-              {count > 0 && <i />}
-            </button>
-          )
-        })}
-      </div>
-      {selected && (
-        <div className="between">
-          <span>{selected}</span>
-          <button className="text-link" onClick={() => onSelect('')}>
-            Show all dates
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Schedule({ projects, open }) {
-  const { me } = useApp()
-  const studio = me.role === 'studio'
-  const [history, setHistory] = useState(false)
-  const [booking, setBooking] = useState('')
-  const [day, selectDay] = useState('')
-  const active = projects.filter((p) => p.status === 'active')
-  const selected = active.find((p) => p.id === booking) || active[0]
-  const appointments = projects
-    .flatMap((p) => p.appointments.map((item) => ({ item, p })))
-    .filter(({ item }) => (history ? item.status !== 'scheduled' : item.status === 'scheduled'))
-    .sort((a, b) => (history ? -1 : 1) * a.item.start.localeCompare(b.item.start))
-  const rows = day ? appointments.filter((r) => new Date(r.item.start).toDateString() === day) : appointments
-  return (
-    <>
-      <div className="between pj-wrap">
-        <h1>Schedule</h1>
-        {!studio && (
-          <div className="pj-filters">
-            {['Scheduled', 'History'].map((label, i) => (
-              <button
-                key={label}
-                className={history === !!i ? 'pj-selected' : ''}
-                onClick={() => {
-                  setHistory(!!i)
-                  selectDay('')
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {selected && !history && (
-        <div className="row pj-wrap pj-book">
-          <select aria-label="Project to book" value={selected.id} onChange={(e) => setBooking(e.target.value)}>
-            {active.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-          <button className="btn primary" onClick={() => open(selected, 'book')}>
-            <CalendarPlus size={16} />
-            Book appointment
-          </button>
-        </div>
-      )}
-      <Month key={String(history)} rows={appointments} selected={day} onSelect={selectDay} />
-      {rows.map(({ p, item }) => (
-        <div className="panel pj-schedule" key={item.id}>
-          <Appointment p={p} item={item} show={(type, value) => open(p, type, value)} link />
-          {!studio && <Person id={p.artist === me.id ? p.collector : p.artist} detail={p.placement} />}
-        </div>
-      ))}
-      {!rows.length && (
-        <Empty icon={CalendarDays} title={history ? 'No past appointments' : 'Nothing scheduled'}>
-          <LinkButton to={studio ? 'workspace' : 'projects'}>
-            {studio ? 'Studio workspace' : 'View projects'}
-          </LinkButton>
-        </Empty>
-      )}
-    </>
-  )
-}
-
 function Hub({ projects, page, open }) {
   const { me, s, id } = useApp()
   const [selection, setSelection] = useState(id)
   const bank = page === 'bank'
   const options = projects.filter(
     (p) =>
-      ['active', 'completed'].includes(p.status) || (bank && p.ledger.length) || (!bank && p.aftercare.length),
+      ['active', 'completed'].includes(p.status) ||
+      (bank && p.ledger.length) ||
+      (!bank && p.aftercare.length),
   )
   const p = options.find((p) => p.id === selection) || options[0]
   const show = (type, item) => open(p, type, item)
@@ -1504,8 +1351,9 @@ function Hub({ projects, page, open }) {
                   <option key={project.id} value={project.id}>
                     {project.title} ·{' '}
                     {
-                      s.users.find((u) => u.id === (me.id === project.artist ? project.collector : project.artist))
-                        ?.name
+                      s.users.find(
+                        (u) => u.id === (me.id === project.artist ? project.collector : project.artist),
+                      )?.name
                     }
                   </option>
                 ))}
@@ -1530,17 +1378,7 @@ function Screen() {
   const { page, id, me, s, go } = useApp()
   const [modal, setModal] = useState(null)
   const studio = me.role === 'studio'
-  const name = (userId) => s.users.find((u) => u.id === userId)?.name
-  const projects = studio
-    ? s.business.bookable.map((p) => ({
-        ...p,
-        status: 'active',
-        title: `${name(p.client)} with ${name(p.artist)} · ${p.id.slice(0, 8)}`,
-        appointments: s.business.bookings
-          .filter((a) => a.project === p.id)
-          .map((a) => ({ ...a, status: 'scheduled' })),
-      }))
-    : [...s.projects].sort((a, b) => b.updated.localeCompare(a.updated))
+  const projects = [...s.projects].sort((a, b) => b.updated.localeCompare(a.updated))
   const current = projects.find((p) => p.id === id)
   const open = (p, type, item) => setModal({ project: p.id, type, item })
   const selected = modal && projects.find((p) => p.id === modal.project)
@@ -1565,7 +1403,6 @@ function Screen() {
             <LinkButton to="projects">All projects</LinkButton>
           </Empty>
         ))}
-      {page === 'schedule' && <Schedule projects={projects} open={open} />}
       {['bank', 'aftercare'].includes(page) && <Hub page={page} projects={projects} open={open} />}
       {selected && <ActionModal p={selected} {...modal} close={() => setModal(null)} />}
     </>

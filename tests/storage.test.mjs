@@ -163,6 +163,31 @@ test('notifications-side tables survive migrations 003-012 ordering', async () =
   await db.close()
 })
 
+test('commercial.document duplicate requestId is rejected', async () => {
+  await isolated('commercial', async (sql, db) => {
+    await createNetworkState(sql, 'public', {
+      users: [],
+      commercial: { expenses: [], documents: [], agreements: [], categories: [], shares: [], settlements: [] },
+      projects: [],
+      posts: [],
+      uploads: [],
+      boards: [],
+      messages: [],
+      notifications: [],
+    })
+    const action = { type: 'commercial.document', requestId: 'doc-1', kind: 'invoice', totalCents: 100 }
+    const save = (extra) =>
+      db.transaction(async (tx) => {
+        const q = (text, params = []) => tx.query(text, params).then((r) => r.rows)
+        const s = await loadNetwork(q, 'public', { actor: 'artist', action })
+        s.commercial.documents.push({ id: extra, kind: 'invoice', totalCents: 100 })
+        await saveNetwork(q, 'public', s)
+      })
+    await save('d1')
+    await assert.rejects(() => save('d2'), (e) => e instanceof StorageError)
+  })
+})
+
 test('encode/decode preserves id-less client notes without injecting ids', async () => {
   await isolated('notes', async (sql) => {
     const note = { owner: 'a', client: 'b', text: 'memo', updated: '2026-01-01T00:00:00.000Z' }

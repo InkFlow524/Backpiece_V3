@@ -14,37 +14,31 @@ import {
 } from 'lucide-react'
 import { useApp, Avatar, Byline, Name, Follow, Modal, Tabs, Empty, Upload, relative } from './ui'
 import { Grid, BoardForm, Share } from './Gallery'
+import Community, { CommunityProfile } from './Community'
+import { SafetyActions } from './Privacy'
 
 function Publish() {
-  const { me, s, id, act, go } = useApp()
-  const [projectId, materialId] = id.split('~')
-  const project = s.projects.find((p) => p.id === projectId)
-  const source = project?.materials.find((m) => m.id === materialId && m.author === me.id && !m.private)
-  const [kind, select] = useState(['progress', 'healed', 'work'].includes(source?.kind) ? source.kind : 'work')
-  const [image, set] = useState(source?.image || '')
-  const stages =
-    project?.materials.filter(
-      (m) =>
-        kind !== 'flash' &&
-        m.author === me.id &&
-        m.kind === 'progress' &&
-        !m.private &&
-        m.image !== image &&
-        m.image.startsWith('/api/media/'),
-    ) || []
+  const { me, s, act, go } = useApp()
+  const [kind, select] = useState('work')
+  const [image, set] = useState('')
   const [edition, choose] = useState('exclusive')
   const [saving, save] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const publishNote = uploading
+    ? 'Uploading image…'
+    : !image
+      ? 'Add a photo before you can publish.'
+      : saving
+        ? 'Saving…'
+        : 'Complete required fields and check consent to publish.'
   async function submit(e) {
     e.preventDefault()
     save(true)
     const data = new FormData(e.currentTarget)
     const a = Object.fromEntries(data)
-    if (stages.length) {
-      a.sequence = data.getAll('stage')
-      a.project = project.id
-    }
     const result = await act('create', {
       ...a,
+      consent: a.consent === 'on',
       image,
       kind,
       price: Number(a.price),
@@ -59,7 +53,12 @@ function Publish() {
       <h1>New post</h1>
       <form onSubmit={submit} className="editor">
         <div className="editor-photo">
-          <Upload label={image ? 'Change image' : 'Upload artwork'} value={image} onChange={set} />
+          <Upload
+            label={image ? 'Change image' : 'Upload artwork'}
+            value={image}
+            onChange={set}
+            onBusy={setUploading}
+          />
         </div>
         <div className="stack">
           <label>
@@ -76,23 +75,28 @@ function Publish() {
             <input
               name="title"
               placeholder="Name this piece"
-              defaultValue={project?.title}
+
               required
               maxLength={90}
             />
           </label>
           <label>
             Caption
-            <textarea rows={3} name="caption" placeholder="Tell the story behind this piece…" maxLength={1200} />
+            <textarea
+              rows={3}
+              name="caption"
+              placeholder="Tell the story behind this piece…"
+              maxLength={1200}
+            />
           </label>
           <div className="pair">
             <label>
               Style
-              <input name="style" required placeholder="Blackwork" defaultValue={project?.style} />
+              <input name="style" required placeholder="Blackwork" />
             </label>
             <label>
               Placement
-              <input name="placement" required placeholder="Forearm" defaultValue={project?.placement} />
+              <input name="placement" required placeholder="Forearm" />
             </label>
           </div>
           {kind === 'flash' ? (
@@ -100,11 +104,11 @@ function Publish() {
               <div className="pair">
                 <label>
                   Price ($)
-                  <input type="number" min="1" name="price" required />
+                  <input type="number" min=".01" step=".01" name="price" required />
                 </label>
                 <label>
                   Deposit ($)
-                  <input type="number" min="1" name="deposit" required />
+                  <input type="number" min=".01" step=".01" name="deposit" required />
                 </label>
               </div>
               <label>
@@ -130,10 +134,10 @@ function Publish() {
             me.role !== 'artist' && (
               <label>
                 Credit an artist
-                <select name="credit" defaultValue={project?.artist}>
+                <select name="credit">
                   <option value="">Choose artist</option>
                   {s.users
-                    .filter((u) => u.role === 'artist')
+                    .filter((u) => u.role === 'artist' && !u.unavailable)
                     .map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.name} · @{u.handle}
@@ -151,23 +155,14 @@ function Publish() {
               <option value="private">Only me</option>
             </select>
           </label>
-          {stages.length > 0 && (
-            <div className="stack">
-              <h3>Include progress photos</h3>
-              <small>Only selected photos will be shared with this audience.</small>
-              {stages.map((m) => (
-                <label className="check" key={m.id}>
-                  <input type="checkbox" name="stage" value={m.image} />
-                  <img width="54" height="54" alt="" src={m.image} />
-                  {new Date(m.created).toLocaleDateString()}
-                </label>
-              ))}
-            </div>
-          )}
           <label className="check">
-            <input type="checkbox" name="consent" required /> I have the rights and consent to publish this image.
+            <input type="checkbox" name="consent" required /> I have the rights and consent to publish this
+            image.
           </label>
-          <button className="btn primary" disabled={saving || !image}>
+          <p className="muted publish-status" role="status" aria-live="polite">
+            {publishNote}
+          </p>
+          <button className="btn primary" disabled={saving || uploading || !image}>
             Publish {kind === 'flash' ? 'flash' : 'post'}
           </button>
         </div>
@@ -182,7 +177,15 @@ function SettingsPage() {
   async function submit(e) {
     e.preventDefault()
     const a = Object.fromEntries(new FormData(e.currentTarget))
-    if (await act('editProfile', { ...a, avatar, cover, open: !!a.open, rate: Number(a.rate) }))
+    if (
+      await act('editProfile', {
+        ...a,
+        avatar,
+        cover,
+        open: !!a.open,
+        rate: Number(a.rate),
+      })
+    )
       go('profile/' + me.id)
   }
   return (
@@ -192,6 +195,19 @@ function SettingsPage() {
         <button className="btn ghost small" onClick={() => open('account')}>
           {s.demo ? 'Switch demo or sign in' : 'Account & sign out'}
         </button>
+      </div>
+      <div className="row wrap">
+        <button className="btn" onClick={() => go('privacy')}>
+          Privacy & safety
+        </button>
+        <button className="btn" onClick={() => go('notifications')}>
+          Notifications
+        </button>
+        {me.role === 'artist' && (
+          <button className="btn" onClick={() => go('schedule')}>
+            Availability
+          </button>
+        )}
       </div>
       <form className="stack" onSubmit={submit}>
         <div className="pair">
@@ -224,7 +240,7 @@ function SettingsPage() {
           <>
             <label>
               Hourly rate ($)
-              <input type="number" min="1" name="rate" defaultValue={me.rate} required />
+              <input type="number" min="1" step=".01" name="rate" defaultValue={me.rate} required />
             </label>
             <label>
               Guest spots & travel dates
@@ -245,8 +261,8 @@ function SettingsPage() {
       <section className="panel stack">
         <h3>Install Backpiece</h3>
         <p className="muted">
-          In Safari, choose Share → Add to Home Screen. In Chrome, open the browser menu and choose Install app or
-          Add to Home screen.
+          In Safari, choose Share → Add to Home Screen. In Chrome, open the browser menu and choose Install
+          app or Add to Home screen.
         </p>
       </section>
     </div>
@@ -257,7 +273,7 @@ function Profile() {
   const user = s.users.find((u) => u.id === id)
   const [tab, choose] = useState('Portfolio'),
     [list, set] = useState('')
-  if (!user)
+  if (!user || user.unavailable)
     return (
       <Empty title="Profile unavailable">
         <button className="btn" onClick={() => open('account')}>
@@ -271,7 +287,9 @@ function Profile() {
   const studio = s.studios.find((st) => st.members.some((m) => m.artist === id))
   const following = s.users.filter((u) => u.followers.includes(user.id))
   const cover =
-    user.cover || portfolio.find((p) => p.kind !== 'flash')?.image || s.studios.find((st) => st.id === id)?.image
+    user.cover ||
+    portfolio.find((p) => p.kind !== 'flash')?.image ||
+    s.studios.find((st) => st.id === id)?.image
   const tabs = ['Portfolio', ...(artist ? ['Flash'] : []), 'Healed', 'In progress', 'Boards', 'About']
   const kind = { 'In progress': 'progress', Healed: 'healed', Flash: 'flash' }[tab]
   const work = portfolio.filter((p) => (kind ? p.kind === kind : p.kind !== 'flash'))
@@ -298,6 +316,7 @@ function Profile() {
           ) : (
             <>
               <Follow user={user} />
+              <SafetyActions user={user} />
               <button className="btn small" onClick={() => go('messages/' + id)}>
                 Message
               </button>
@@ -358,6 +377,7 @@ function Profile() {
           </button>
         )}
       </div>
+      <CommunityProfile user={user} />
       <Tabs options={tabs} value={tab} onChange={choose} />
       {tab === 'Boards' ? (
         <Boards owner={id} />
@@ -384,12 +404,14 @@ function Profile() {
       {list && (
         <Modal title={list} onClose={() => set('')}>
           <div className="stack">
-            {(list === 'Following' ? following : s.users.filter((u) => user.followers.includes(u.id))).map((u) => (
-              <div key={u.id} className="between">
-                <Byline user={u} />
-                <Follow user={u} />
-              </div>
-            ))}
+            {(list === 'Following' ? following : s.users.filter((u) => user.followers.includes(u.id)))
+              .filter((u) => !u.unavailable)
+              .map((u) => (
+                <div key={u.id} className="between">
+                  <Byline user={u} />
+                  <Follow user={u} />
+                </div>
+              ))}
           </div>
         </Modal>
       )}
@@ -457,7 +479,7 @@ function Messages() {
     [image, attach] = useState(''),
     [picker, pick] = useState(false),
     [q, search] = useState('')
-  const user = s.users.find((u) => u.id === id && u.id !== me.id)
+  const user = s.users.find((u) => u.id === id && u.id !== me.id && !u.unavailable)
   const messages = user ? s.messages.filter((m) => m.from === id || m.to === id) : []
   const inbox = useRef(null)
   const unread = s.notifications.some((n) => n.route === 'messages/' + id && !n.read)
@@ -473,6 +495,7 @@ function Messages() {
             <ArrowLeft />
           </button>
           <Byline user={user} />
+          <SafetyActions user={user} />
         </div>
         <div className="messages stack" ref={inbox}>
           {!messages.length && (
@@ -492,6 +515,7 @@ function Messages() {
                 )}
                 {relative(m.created)}
               </small>
+              {m.from !== me.id && <SafetyActions user={user} message={m} />}
             </div>
           ))}
         </div>
@@ -542,11 +566,17 @@ function Messages() {
       />
       {(q
         ? s.users
-            .filter((u) => u.id !== me.id && `${u.name} ${u.handle}`.toLowerCase().includes(q.toLowerCase()))
+            .filter(
+              (u) =>
+                !u.unavailable &&
+                u.id !== me.id &&
+                `${u.name} ${u.handle}`.toLowerCase().includes(q.toLowerCase()),
+            )
             .map((u) => u.id)
         : conversations
       ).map((key) => {
         const u = s.users.find((u) => u.id === key)
+        if (!u || u.unavailable) return null
         const last = s.messages.findLast((m) => m.from === key || m.to === key)
         return (
           <button key={key} className="between chatlink" onClick={() => go('messages/' + key)}>
@@ -566,47 +596,6 @@ function Messages() {
           </button>
         </Empty>
       )}
-    </div>
-  )
-}
-function Community() {
-  const { s, go, me } = useApp()
-  const publicWork = s.posts.filter((p) => p.privacy === 'public' && p.kind !== 'flash')
-  const featured = [...publicWork].sort((a, b) => b.likes.length - a.likes.length).slice(0, 3)
-  const completed = s.projects.filter((p) => p.status === 'completed').length
-  return (
-    <div className="stack">
-      <h1>Community</h1>
-      <section className="community-spot">
-        <img src="/art/lacewing.webp" alt="Illustrative blackwork" />
-        <div className="stack">
-          <span className="eyebrow">Community study / 01</span>
-          <h2>Life in black</h2>
-          <p>
-            From the lightest stipple to solid black. Explore the community’s blackwork or share your own with the
-            style “Blackwork”.
-          </p>
-          <div className="row wrap">
-            <button className="btn primary" onClick={() => go('discover/Blackwork')}>
-              Explore blackwork
-            </button>
-            <button className="btn ghost" onClick={() => go('create')}>
-              Share work
-            </button>
-          </div>
-        </div>
-      </section>
-      <h2>Community favorites</h2>
-      <Grid posts={featured} />
-      <section className="panel stack">
-        <h2>Your milestones</h2>
-        <p>
-          {completed} completed projects · {s.boards.filter((b) => b.owner === me.id).length} boards ·{' '}
-          {publicWork.filter((p) => p.author === me.id).length} pieces shared
-        </p>
-      </section>
-      <h2>In progress</h2>
-      <Grid posts={publicWork.filter((p) => p.sequence?.length || p.kind === 'progress')} />
     </div>
   )
 }

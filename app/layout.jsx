@@ -1,15 +1,24 @@
 import '@fontsource-variable/manrope'
 import '@fontsource-variable/oswald'
-import '@fontsource/unifrakturcook/latin-700.css'
 import './globals.css'
 
 export const viewport = { themeColor: '#101010', viewportFit: 'cover' }
 export const metadata = {
   title: 'Backpiece — Tattoo network',
   description: 'Collect inspiration, discover flash and follow your tattoo from consultation to healed.',
-  icons: { icon: '/icon-192.png', apple: '/icon-192.png' },
+  icons: {
+    icon: [
+      { url: '/brand/favicon.svg', type: 'image/svg+xml', sizes: 'any' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+    ],
+    apple: '/brand/apple-touch-icon.png',
+  },
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, title: 'Backpiece', statusBarStyle: 'black-translucent' },
+  appleWebApp: {
+    capable: true,
+    title: 'Backpiece',
+    statusBarStyle: 'black-translucent',
+  },
 }
 export default function Layout({ children }) {
   return (

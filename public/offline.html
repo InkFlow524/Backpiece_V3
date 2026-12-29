@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#101010" />
+    <title>Offline · Backpiece</title>
+    <style>
+      body {
+        background: #101010;
+        color: #f6f4ef;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+      }
+      main {
+        width: min(80vw, 390px);
+      }
+      img {
+        width: 180px;
+        margin-bottom: 3rem;
+      }
+      h1 {
+        letter-spacing: -0.05em;
+        line-height: 1.2;
+        margin: 0;
+      }
+      p {
+        color: #aaa8a5;
+        margin: 1em 0 2em;
+      }
+      button {
+        font: inherit;
+        font-weight: 650;
+        border: none;
+        border-radius: 3em;
+        background: #ff6248;
+        color: #160d09;
+        padding: 0.7em 1.5em;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/brand/wordmark.svg" alt="Backpiece" />
+      <h1>You’re offline</h1>
+      <p>
+        Connect to see your feed and bookings. Private photos, messages and payments aren’t saved for offline
+        use.
+      </p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
+    <script>
+      window.addEventListener('online', () => location.reload(), {
+        once: true,
+      })
+    </script>
+  </body>
+</html>
