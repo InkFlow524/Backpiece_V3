@@ -4,6 +4,7 @@ import {
   actCommunity, communityMediaVisible, guardCommunityPost, seedCommunity, viewCommunity,
 } from '../lib/community.mjs'
 import { annualRecap, tattooJourney } from '../lib/community/journey.mjs'
+import { actBusiness } from '../lib/business.mjs'
 import { actPrivacy, requestDeletion } from '../lib/privacy/controls.mjs'
 import { publicProjection, protectView } from '../lib/privacy.mjs'
 import { catalog, seedSocial } from '../lib/seed.mjs'
@@ -14,7 +15,7 @@ function fixture() {
   const s = seedSocial({ portrait: [], studio: [], work: [], flash: [] })
   s.posts = []
   s.boards = []
-  s.studios = [{ id: 'studio', members: [], invitations: [] }]
+  s.studios = [{ id: 'studio', members: [], invitations: [], activity: [] }]
   s.notifications = []
   const upload = (id, owner = 'artist', purpose = 'image') => {
     const src = `/api/media/${id}`
@@ -252,6 +253,47 @@ test('artist and collector milestones default to private, require evidence and d
   assert.deepEqual(view('studio').profiles, [])
   s.projects.push({ ...p, id: 'another' })
   assert.ok(view('artist').milestones.find((m) => m.id === 'return').earned)
+})
+
+test('studio milestones require visible accepted members, not invitations or calendar grants', () => {
+  const { s, user, act, view, privacy } = fixture()
+  const change = (who, action, artist, kind) => actBusiness(s, user(who), {
+    type: 'business.studio.' + action, studio: 'studio', artist, kind, scheduling: false,
+  })
+  const display = () => act('studio', 'display', { badges: ['home', 'host'] })
+  change('studio', 'invite', 'artist', 'guest')
+  change('studio', 'invite', 'artist2', 'resident')
+  assert.throws(display, /earned/)
+  change('artist', 'accept', 'artist')
+  change('artist2', 'accept', 'artist2')
+  assert.deepEqual(view('collector').profiles, [])
+  display()
+  const titles = () => view('collector').profiles.flatMap(profile => profile.badges.map(badge => badge.name))
+  assert.deepEqual(titles(), ['House artists', 'Guest host'])
+  requestDeletion(s, user('artist'), false)
+  assert.deepEqual(titles(), ['House artists'])
+  assert.throws(display, /earned/)
+  privacy('studio', 'block', { user: 'artist2' })
+  assert.deepEqual(titles(), [])
+})
+
+test('withdrawing a collector photo removes related public milestones and an approved showcase together', () => {
+  const { p, act, view, privacy } = fixture()
+  p.status = 'completed'
+  p.aftercare = [{ note: 'Private instructions' }]
+  act('artist', 'display', { badges: ['care', 'healed', 'first'] })
+  act('collector', 'display', { badges: ['healed'] })
+  const draft = act('collector', 'propose', { title: 'Healed', frames: ['settled'], consent: true })
+  assert.deepEqual(view('studio').stories, [])
+  act('artist', 'approve', { ...draft, consent: true })
+  assert.ok(communityMediaVisible({ community: view('studio') }, '/api/media/settled'))
+  privacy('collector', 'withdraw', { id: 'settled' })
+  const after = view('studio')
+  assert.deepEqual(after.stories, [])
+  assert.deepEqual(after.profiles, [{ id: 'artist', badges: [{ id: 'first', name: 'Final pass' }] }])
+  assert.throws(() => act('artist', 'display', { badges: ['care'] }), /earned/)
+  assert.throws(() => act('collector', 'display', { badges: ['healed'] }), /earned/)
+  assert.doesNotMatch(JSON.stringify(after), /Private instructions|settled|project-secret/)
 })
 
 test('private visual journey groups actual event years, excludes private materials and deduplicates session photos', () => {
