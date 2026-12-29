@@ -32,6 +32,7 @@ import Wordmark from './Wordmark'
 import Privacy, { InviteField } from './Privacy'
 import Gallery from './Gallery'
 import Social from './Social'
+import useKeyboardViewport from './useKeyboardViewport'
 const loading = () => (
   <p className="muted" role="status">
     Loading…
@@ -248,8 +249,10 @@ function Account({ close }) {
     </Modal>
   )
 }
-function Nav() {
-  const { me, s, page, id, go, open } = useApp()
+const parentRoute = { project: 'projects', board: 'boards', studio: 'studios', claim: 'flash' }
+
+function Nav({ sheet = false }) {
+  const { me, s, page, go, open } = useApp()
   const allowed =
     me.role === 'collector'
       ? ['projects', 'schedule', 'bank', 'aftercare', 'payments']
@@ -257,28 +260,38 @@ function Nav() {
         ? ['workspace', 'schedule', 'finance']
         : ['workspace', 'projects', 'schedule', 'bank', 'assistant', 'finance', 'payments']
   function group(items) {
-    return items.map(([route, name, Icon]) => (
-      <button
-        key={route}
-        className={'navlink ' + (route === page ? 'selected' : '')}
-        onClick={() => go(route)}
-      >
-        <Icon size={21} />
-        {name}
-      </button>
-    ))
+    return items.map(([route, name, Icon]) => {
+      const current = (parentRoute[page] || page) === route
+      return (
+        <button
+          key={route}
+          className={'navlink ' + (current ? 'selected' : '')}
+          aria-current={current ? 'page' : undefined}
+          onClick={() => go(route)}
+        >
+          <Icon size={21} />
+          {name}
+        </button>
+      )
+    })
   }
   return (
-    <nav className="navigation">
-      {group(mainNav)}
+    <nav className={'navigation' + (sheet ? ' nav-sheet' : '')} aria-label="All sections">
+      {!sheet && group(mainNav)}
       <div className="eyebrow">{me.role === 'collector' ? 'My tattoos' : 'Business'}</div>
       {group(privateNav.filter(([key]) => allowed.includes(key)))}
+      {sheet && (
+        <>
+          <div className="eyebrow">Explore</div>
+          {group(mainNav)}
+        </>
+      )}
       <div className="navfoot">
         <button className="navlink" onClick={() => go('settings')}>
           <Settings size={20} />
           Settings
         </button>
-        <button className="row account-trigger" onClick={() => open('account')}>
+        <button className="row account-trigger" onClick={() => open('account')} aria-label="Your account">
           <Avatar user={me} size={38} />
           <span>
             <strong>{me.name}</strong>
@@ -293,20 +306,38 @@ function Nav() {
     </nav>
   )
 }
-function useWideNav() {
-  const [wide, setWide] = useState(false)
-  useEffect(() => {
-    const mq = matchMedia('(min-width: 881px)')
-    const sync = () => setWide(mq.matches)
-    sync()
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
-  }, [])
-  return wide
+function Dock() {
+  const { me, page, go, open, modal } = useApp()
+  const destinations =
+    me.role === 'collector'
+      ? ['feed', 'discover', 'create', 'projects', 'menu']
+      : ['workspace', me.role === 'artist' ? 'projects' : 'finance', 'create', 'schedule', 'menu']
+  const items = [...mainNav, ...privateNav, ['create', 'Create', Plus], ['menu', 'Menu', Menu]]
+  const current = parentRoute[page] || page
+  return (
+    <nav className="bottom mobile" aria-label="Quick access">
+      {destinations.map((key) => {
+        const [, label, Icon] = items.find(([route]) => route === key)
+        const menu = key === 'menu'
+        return (
+          <button
+            key={key}
+            aria-current={current === key ? 'page' : undefined}
+            aria-expanded={menu ? modal === 'menu' : undefined}
+            aria-label={label}
+            onClick={() => (menu ? open('menu') : go(key))}
+            className={key === 'create' ? 'new-post' : ''}
+          >
+            <Icon size={22} />
+            <span>{label}</span>
+          </button>
+        )
+      })}
+    </nav>
+  )
 }
 function Header() {
   const { s, me, go, open, page, id } = useApp()
-  const wide = useWideNav()
   const unread = s.notifications.filter((n) => !n.read)
   const [query, set] = useState('')
   useEffect(() => {
@@ -316,9 +347,6 @@ function Header() {
     <>
       <header className="bar">
         <div className="brand-area">
-          <button className="icon-btn mobile" aria-label="Menu" onClick={() => open('menu')}>
-            <Menu />
-          </button>
           <Wordmark onHome={() => go(homeFor(me.role))} />
         </div>
         <form
@@ -356,7 +384,7 @@ function Header() {
             {unread.some((n) => n.route.startsWith('messages/')) && <i />}
           </button>
           <button
-            className="row desktop top-profile"
+            className="row top-profile"
             onClick={() => go('profile/' + me.id)}
             aria-label="My profile"
           >
@@ -364,30 +392,15 @@ function Header() {
           </button>
         </div>
       </header>
-      <aside className="sidebar desktop" aria-hidden={wide ? undefined : true} inert={wide ? undefined : ''}>
+      <aside className="sidebar desktop">
         <Nav />
       </aside>
-      <nav className="bottom mobile">
-        {[
-          ...mainNav.slice(0, 2),
-          ['create', 'Create', Plus],
-          mainNav[2],
-          ['profile/' + me.id, 'Profile'],
-        ].map(([key, label, Icon]) => (
-          <button
-            key={key}
-            aria-label={label}
-            onClick={() => go(key)}
-            className={(key === page ? 'current ' : '') + (key === 'create' ? 'new-post' : '')}
-          >
-            {Icon ? <Icon size={24} /> : <Avatar user={me} size={27} />}
-          </button>
-        ))}
-      </nav>
+      <Dock />
     </>
   )
 }
 function Shell() {
+  useKeyboardViewport()
   const { me, go, page, id, modal, open } = useApp()
   const close = () => open('')
   const screens = {
@@ -416,7 +429,7 @@ function Shell() {
       </main>
       {modal === 'menu' && (
         <Modal title={<Wordmark variant="menu" onHome={() => go(homeFor(me.role))} />} onClose={close}>
-          <Nav />
+          <Nav sheet />
         </Modal>
       )}
       {['account', 'join'].includes(modal) && <Account close={close} />}

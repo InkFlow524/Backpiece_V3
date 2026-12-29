@@ -9,8 +9,17 @@
   --accent: #ff6248;
   --display: 'Oswald Variable', sans-serif;
   --rail: 224px;
-  --top: 76px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --top: calc(76px + var(--safe-top));
+  --dock: var(--safe-bottom);
+  --keyboard-inset: 0px;
+  --keyboard-top: 0px;
   --pad: clamp(24px, 3.3vw, 56px);
+  scroll-padding-block: calc(var(--top) + 12px) calc(var(--dock) + 12px);
+  -webkit-text-size-adjust: 100%;
 }
 * {
   box-sizing: border-box;
@@ -316,11 +325,11 @@ textarea {
 .bar {
   height: var(--top);
   position: fixed;
-  inset: 0 0 auto 0;
+  inset: var(--keyboard-top) 0 auto;
   z-index: 8;
   background: var(--bg);
   border-bottom: 1px solid #262626;
-  padding-right: var(--pad);
+  padding: var(--safe-top) max(var(--safe-right), var(--pad)) 0 var(--safe-left);
   gap: var(--pad);
 }
 .brand-area {
@@ -360,7 +369,8 @@ textarea {
 }
 .sidebar {
   position: fixed;
-  inset: var(--top) auto 0 0;
+  inset: calc(var(--top) + var(--keyboard-top)) auto var(--keyboard-inset) var(--safe-left);
+  padding-bottom: var(--safe-bottom);
   z-index: 7;
   width: var(--rail);
   border-right: 1px solid #262626;
@@ -467,8 +477,8 @@ textarea {
   font-size: 12px;
 }
 main {
-  margin-left: var(--rail);
-  padding: calc(var(--top) + 32px) var(--pad) 76px;
+  margin-left: calc(var(--rail) + var(--safe-left));
+  padding: calc(var(--top) + 32px) max(var(--pad), var(--safe-right)) calc(76px + var(--dock) + var(--keyboard-inset)) var(--pad);
 }
 .content {
   max-width: 1140px;
@@ -734,7 +744,8 @@ main {
   border: 1px solid #333;
   border-radius: 22px;
   width: min(92%, 480px);
-  max-height: 88dvh;
+  max-height: min(88dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px));
+  scroll-padding-top: 68px;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
@@ -745,11 +756,38 @@ main {
 .modal > div {
   padding: 20px 24px 26px;
 }
-.modal header {
+.modal > div > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
   margin-bottom: 18px;
 }
 .modal .navigation {
   padding: 0;
+}
+.nav-sheet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.nav-sheet .eyebrow,
+.nav-sheet .navfoot {
+  grid-column: 1 / -1;
+  margin: 6px 0;
+  padding-top: 12px;
+}
+.nav-sheet .eyebrow:first-child {
+  border: 0;
+  padding-top: 0;
+}
+.nav-sheet .navlink {
+  padding: 10px;
+  background: var(--raised);
+  gap: 8px;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 .modal .tabs {
   gap: 20px;
@@ -762,7 +800,8 @@ main {
 }
 .toast {
   position: fixed;
-  inset: auto 50% 28px auto;
+  inset: auto 50% calc(20px + var(--dock) + var(--keyboard-inset)) auto;
+  pointer-events: none;
   transform: translateX(50%);
   width: max-content;
   max-width: 90%;
@@ -984,11 +1023,60 @@ main {
     padding-top: 15px;
   }
 }
-@media (max-width: 880px) {
+@media (min-width: 740px) and (max-width: 880px), (min-width: 740px) and (max-width: 1180px) and (any-pointer: coarse) {
+  :root {
+    --rail: 86px;
+    --pad: 20px;
+    --top: calc(66px + var(--safe-top));
+  }
+  .bar {
+    gap: 14px;
+    padding-inline: max(16px, var(--safe-left)) max(16px, var(--safe-right));
+  }
+  .bar .brand-area {
+    width: 144px;
+    padding: 0;
+  }
+  .bar-actions {
+    gap: 2px;
+  }
+  .bar-actions .btn {
+    margin-right: 4px;
+  }
+  .sidebar .navigation {
+    padding: 10px 4px;
+    gap: 2px;
+  }
+  .sidebar .navlink {
+    flex-direction: column;
+    padding: 8px 1px;
+    gap: 3px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .sidebar .eyebrow {
+    font-size: 0;
+    margin: 6px;
+    padding: 0;
+  }
+  .sidebar .navfoot {
+    padding-top: 8px;
+  }
+  .sidebar .account-trigger {
+    justify-content: center;
+    padding: 12px 0;
+    gap: 4px;
+  }
+  .sidebar .account-trigger span:not(.avatar) {
+    display: none;
+  }
+}
+@media (max-width: 739px) {
   :root {
     --rail: 0px;
     --pad: 20px;
-    --top: calc(64px + env(safe-area-inset-top));
+    --top: calc(58px + var(--safe-top));
+    --dock: calc(62px + var(--safe-bottom));
   }
   .desktop {
     display: none !important;
@@ -997,7 +1085,7 @@ main {
     display: flex !important;
   }
   .bar {
-    padding: env(safe-area-inset-top) 10px 0;
+    padding: var(--safe-top) max(8px, var(--safe-right)) 0 max(14px, var(--safe-left));
     gap: 6px;
   }
   .bar-actions {
@@ -1008,37 +1096,44 @@ main {
     padding: 0;
     gap: 6px;
   }
+  .bar .top-profile {
+    margin-left: 0;
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+  .top-profile .avatar {
+    width: 32px !important;
+    height: 32px !important;
+  }
   main {
     padding-top: calc(var(--top) + 22px);
-    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    padding-bottom: calc(28px + var(--dock) + var(--keyboard-inset));
   }
   .bottom {
     position: fixed;
-    inset: auto 0 0;
+    inset: auto 0 var(--keyboard-inset);
     background: #111111f8;
     z-index: 8;
     backdrop-filter: blur(18px);
     justify-content: space-around;
     border-top: 1px solid #292929;
-    height: calc(66px + env(safe-area-inset-bottom));
-    padding: 0 8px env(safe-area-inset-bottom);
+    height: var(--dock);
+    padding: 0 max(4px, var(--safe-right)) var(--safe-bottom) max(4px, var(--safe-left));
+    align-items: stretch;
   }
   .bottom button {
     color: #c6c6c6;
     flex: 1;
     display: grid;
     place-items: center;
+    align-content: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 700;
   }
-  .bottom .current {
-    color: white;
-  }
-  .bottom .current svg {
-    fill: white;
-    stroke-width: 1.5;
-  }
-  .bottom .current[aria-label='Discover'] svg {
-    fill: none;
-    stroke-width: 2.5;
+  .bottom button[aria-current],
+  .bottom button[aria-expanded='true'] {
     color: var(--accent);
   }
   .demo-pill {
@@ -1048,34 +1143,55 @@ main {
     line-height: 1;
     padding: 7px 9px;
     gap: 4px;
-    background: #242424;
+    min-height: 44px;
     border-radius: 999px;
     margin-right: 5px;
   }
   .bottom .new-post svg {
-    width: 39px;
-    height: 39px;
-    padding: 7px;
-    border-radius: 13px;
+    width: 37px;
+    height: 24px;
+    padding: 2px;
+    border-radius: 9px;
     stroke-width: 2.1;
   }
-  .bottom .avatar {
-    outline: 1px solid #b2aca7;
-    outline-offset: 1px;
+  :root[data-keyboard] {
+    --dock: 46px;
   }
-  .detail {
-    grid-template-columns: 1fr 1fr;
+  [data-keyboard] .bottom button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  .toast {
-    bottom: 92px;
+  [data-keyboard] .bottom span {
+    display: none;
   }
-  .thread {
-    height: calc(100dvh - var(--top) - 108px - env(safe-area-inset-bottom));
-  }
+}
+@media (max-width: 880px), (any-pointer: coarse) {
   input,
   textarea,
   select {
     font-size: 16px;
+  }
+  .btn, .btn.small, .check, .icon-btn, .byline, .tabs button, .navlink, .filter-button,
+  .actions button, .share, .biz-nav button, .biz-link, .biz-switch button, .tag,
+  .profile-info .row button, .page-post .row.muted {
+    min-height: 44px;
+  }
+  .icon-btn, .actions button, .share, .filter-button {
+    min-width: 44px;
+  }
+  .sidebar .navlink {
+    flex-shrink: 0;
+  }
+  .sidebar {
+    overscroll-behavior: contain;
+  }
+  button, summary, .btn {
+    touch-action: manipulation;
+  }
+  .modal > div > header {
+    padding-block: 4px;
+    margin-bottom: 12px;
   }
 }
 @media (max-width: 650px) {
@@ -1110,10 +1226,8 @@ main {
   }
   .filter-button,
   .layout-toggle {
-    min-width: 32px;
-    width: 32px;
-    height: 36px;
-    min-height: 36px;
+    width: 44px;
+    height: 44px;
     justify-content: center;
     padding: 0;
     border: none;
@@ -1166,7 +1280,7 @@ main {
   }
   .stream .tile-info .actions {
     width: 100%;
-    gap: 19px;
+    gap: 8px;
   }
   .stream .tile-info .actions .share,
   .stream .tile-info .actions button[aria-label='Comments'] {
@@ -1247,12 +1361,12 @@ main {
   .modal {
     width: 100%;
     max-width: none;
-    max-height: 90dvh;
+    max-height: min(94dvh, calc(100dvh - var(--safe-top) - 8px));
     border-radius: 22px 22px 0 0;
     margin: auto 0 0;
   }
   .modal > div {
-    padding: 16px 18px calc(30px + env(safe-area-inset-bottom));
+    padding: 10px max(16px, var(--safe-right)) calc(20px + var(--safe-bottom)) max(16px, var(--safe-left));
   }
   h1 {
     font-size: 32px;
@@ -1281,17 +1395,49 @@ main {
   .modal .tabs {
     gap: 14px;
   }
-  .bar .icon-btn {
-    min-width: 34px;
-    width: 34px;
-  }
   .brand-area {
     gap: 1px;
   }
   .demo-pill {
     margin-right: 1px;
-    padding-inline: 7px;
+    padding-inline: 4px;
   }
+}
+@media (max-height: 500px) {
+  :root {
+    --top: calc(50px + var(--safe-top));
+  }
+  .bar .brand-area {
+    max-width: 134px;
+  }
+  .modal {
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 8px);
+  }
+}
+@media (max-height: 500px) and (max-width: 739px) {
+  :root {
+    --dock: calc(46px + var(--safe-bottom));
+  }
+  .bottom button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+}
+:root[data-keyboard] {
+  --safe-bottom: 0px;
+}
+[data-keyboard] .modal {
+  top: calc(var(--keyboard-top) + var(--safe-top));
+  bottom: var(--keyboard-inset);
+  max-height: calc(100dvh - var(--keyboard-top) - var(--keyboard-inset) - var(--safe-top));
+}
+:root[data-short-keyboard] {
+  --top: var(--safe-top);
+}
+[data-short-keyboard] .bar {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   * {
