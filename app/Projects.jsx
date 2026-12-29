@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CalendarPlus,
   Check,
+  ChevronLeft,
   ChevronRight,
   CircleCheck,
   CreditCard,
@@ -29,7 +30,10 @@ import './projects.css'
 
 const money = (n) => `$${n.toLocaleString('en-US')}`
 const duration = (minutes) =>
-  [Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h` : '', minutes % 60 || !minutes ? `${minutes % 60}m` : '']
+  [
+    Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h` : '',
+    minutes % 60 || !minutes ? `${minutes % 60}m` : '',
+  ]
     .filter(Boolean)
     .join(' ')
 const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${duration(Math.abs(n))}`
@@ -541,7 +545,15 @@ function BlockFields({ p, artist, item, offer }) {
       {artist ? (
         <label>
           {offer ? 'Offer price' : 'Amount received'} ($)
-          <input name="amount" type="number" min="1" max="1000000" key={amount} defaultValue={amount || ''} required />
+          <input
+            name="amount"
+            type="number"
+            min="1"
+            max="1000000"
+            key={amount}
+            defaultValue={amount || ''}
+            required
+          />
         </label>
       ) : (
         <TestPayment amount={amount} label={item ? 'Artist offer' : `${money(p.rate)} / hour`} />
@@ -561,7 +573,11 @@ function ActionModal({ p, type, item, close }) {
   const artist = p.artist === me.id
   const deposit = p.status === 'accepted'
   const modal =
-    type === 'book' && item ? 'Reschedule appointment' : type === 'purchase' && artist ? 'Record purchase' : names[type]
+    type === 'book' && item
+      ? 'Reschedule appointment'
+      : type === 'purchase' && artist
+        ? 'Record purchase'
+        : names[type]
   const data = { id: p.id, image }
   if (type === 'pay') data.purpose = deposit ? 'deposit' : 'balance'
   if (['book', 'session', 'cancelAppointment'].includes(type)) data.appointment = item?.id
@@ -647,7 +663,9 @@ function ActionModal({ p, type, item, close }) {
             <Upload
               value={image}
               onChange={setImage}
-              label={type === 'session' ? 'Progress photo' : type === 'complete' ? 'Completed artwork' : 'Upload image'}
+              label={
+                type === 'session' ? 'Progress photo' : type === 'complete' ? 'Completed artwork' : 'Upload image'
+              }
             />
           )}
           {showNote && (
@@ -744,7 +762,9 @@ function Bank({ p, show }) {
   const active = p.status === 'active'
   const reversed = new Set(p.ledger.map((e) => e.reverses).filter(Boolean))
   const sum = (kind) =>
-    Math.abs(p.ledger.reduce((sum, item) => sum + (item.kind === kind && !reversed.has(item.id) ? item.minutes : 0), 0))
+    Math.abs(
+      p.ledger.reduce((sum, item) => sum + (item.kind === kind && !reversed.has(item.id) ? item.minutes : 0), 0),
+    )
   const bought = sum('purchase')
   const used = sum('session')
   return (
@@ -970,7 +990,9 @@ function Conversation({ p }) {
 function Overview({ p, show }) {
   const { me, s } = useApp()
   const [zoom, setZoom] = useState(null)
-  const stages = p.materials.filter((m) => !m.private && ['revision', 'progress', 'work', 'healed'].includes(m.kind))
+  const stages = p.materials.filter(
+    (m) => !m.private && ['revision', 'progress', 'work', 'healed'].includes(m.kind),
+  )
   const artist = p.artist === me.id
   const active = p.status === 'active'
   const scheduled = p.appointments
@@ -1304,7 +1326,11 @@ function ProjectList({ projects, create }) {
                 />
                 <div className="pj-line row">
                   <CalendarDays size={16} />
-                  {next ? date(next.start, true) : p.status === 'active' ? 'No upcoming appointments' : date(p.updated)}
+                  {next
+                    ? date(next.start, true)
+                    : p.status === 'active'
+                      ? 'No upcoming appointments'
+                      : date(p.updated)}
                 </div>
                 {p.price > 0 && (
                   <div className="between muted">
@@ -1328,17 +1354,75 @@ function ProjectList({ projects, create }) {
   )
 }
 
+function Month({ rows, selected, onSelect }) {
+  const [month, change] = useState(() => new Date(rows[0]?.item.start || Date.now()))
+  const year = month.getFullYear(),
+    index = month.getMonth()
+  const first = new Date(year, index, 1)
+  const days = new Date(year, index + 1, 0).getDate()
+  const today = new Date().toDateString()
+  const move = (step) => {
+    change(new Date(year, index + step, 1))
+    onSelect('')
+  }
+  return (
+    <div className="panel pj-month">
+      <div className="between">
+        <button className="icon-btn" aria-label="Previous month" onClick={() => move(-1)}>
+          <ChevronLeft size={18} />
+        </button>
+        <h3>{month.toLocaleString('en-US', { month: 'long', year: 'numeric' })}</h3>
+        <button className="icon-btn" aria-label="Next month" onClick={() => move(1)}>
+          <ChevronRight size={18} />
+        </button>
+      </div>
+      <div className="pj-month-grid">
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((label) => (
+          <small key={label}>{label}</small>
+        ))}
+        {Array.from({ length: days }, (_, i) => {
+          const day = new Date(year, index, i + 1).toDateString()
+          const count = rows.filter((r) => new Date(r.item.start).toDateString() === day).length
+          return (
+            <button
+              key={day}
+              aria-label={`${day}, ${count} appointments`}
+              aria-current={today === day ? 'date' : undefined}
+              aria-pressed={selected === day}
+              style={{ gridColumnStart: i === 0 ? first.getDay() + 1 : undefined }}
+              onClick={() => onSelect(day === selected ? '' : day)}
+            >
+              {i + 1}
+              {count > 0 && <i />}
+            </button>
+          )
+        })}
+      </div>
+      {selected && (
+        <div className="between">
+          <span>{selected}</span>
+          <button className="text-link" onClick={() => onSelect('')}>
+            Show all dates
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Schedule({ projects, open }) {
   const { me } = useApp()
   const studio = me.role === 'studio'
   const [history, setHistory] = useState(false)
   const [booking, setBooking] = useState('')
+  const [day, selectDay] = useState('')
   const active = projects.filter((p) => p.status === 'active')
   const selected = active.find((p) => p.id === booking) || active[0]
-  const rows = projects
+  const appointments = projects
     .flatMap((p) => p.appointments.map((item) => ({ item, p })))
     .filter(({ item }) => (history ? item.status !== 'scheduled' : item.status === 'scheduled'))
     .sort((a, b) => (history ? -1 : 1) * a.item.start.localeCompare(b.item.start))
+  const rows = day ? appointments.filter((r) => new Date(r.item.start).toDateString() === day) : appointments
   return (
     <>
       <div className="between pj-wrap">
@@ -1346,7 +1430,14 @@ function Schedule({ projects, open }) {
         {!studio && (
           <div className="pj-filters">
             {['Scheduled', 'History'].map((label, i) => (
-              <button key={label} className={history === !!i ? 'pj-selected' : ''} onClick={() => setHistory(!!i)}>
+              <button
+                key={label}
+                className={history === !!i ? 'pj-selected' : ''}
+                onClick={() => {
+                  setHistory(!!i)
+                  selectDay('')
+                }}
+              >
                 {label}
               </button>
             ))}
@@ -1368,6 +1459,7 @@ function Schedule({ projects, open }) {
           </button>
         </div>
       )}
+      <Month key={String(history)} rows={appointments} selected={day} onSelect={selectDay} />
       {rows.map(({ p, item }) => (
         <div className="panel pj-schedule" key={item.id}>
           <Appointment p={p} item={item} show={(type, value) => open(p, type, value)} link />
@@ -1390,7 +1482,8 @@ function Hub({ projects, page, open }) {
   const [selection, setSelection] = useState(id)
   const bank = page === 'bank'
   const options = projects.filter(
-    (p) => ['active', 'completed'].includes(p.status) || (bank && p.ledger.length) || (!bank && p.aftercare.length),
+    (p) =>
+      ['active', 'completed'].includes(p.status) || (bank && p.ledger.length) || (!bank && p.aftercare.length),
   )
   const p = options.find((p) => p.id === selection) || options[0]
   const show = (type, item) => open(p, type, item)
@@ -1443,7 +1536,9 @@ function Screen() {
         ...p,
         status: 'active',
         title: `${name(p.client)} with ${name(p.artist)} · ${p.id.slice(0, 8)}`,
-        appointments: s.business.bookings.filter((a) => a.project === p.id).map((a) => ({ ...a, status: 'scheduled' })),
+        appointments: s.business.bookings
+          .filter((a) => a.project === p.id)
+          .map((a) => ({ ...a, status: 'scheduled' })),
       }))
     : [...s.projects].sort((a, b) => b.updated.localeCompare(a.updated))
   const current = projects.find((p) => p.id === id)

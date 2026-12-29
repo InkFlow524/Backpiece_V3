@@ -427,6 +427,34 @@
   border-radius: 8px;
   margin-top: 8px;
 }
+.pj-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  gap: 4px;
+  margin-block: 10px;
+}
+.pj-month-grid button {
+  position: relative;
+  height: 40px;
+  border-radius: 8px;
+}
+.pj-month-grid button[aria-current='date'] {
+  color: var(--accent);
+}
+.pj-month-grid button:hover,
+.pj-month-grid button[aria-pressed='true'] {
+  background: #38312e;
+}
+.pj-month-grid button i {
+  position: absolute;
+  bottom: 3px;
+  left: calc(50% - 2px);
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  border-radius: 50%;
+}
 @media (max-width: 950px) {
   .pj-layout,
   .pj-hub {

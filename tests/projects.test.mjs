@@ -219,7 +219,8 @@ test('appointments reject past times, invalid durations and overlap across eithe
   act('artist', 'book', { ...first, ...slot })
   for (const project of [sameClient, sameArtist]) {
     unchanged(
-      () => act('collector' === get(project.id).collector ? 'collector' : 'artist', 'book', { ...project, ...slot }),
+      () =>
+        act('collector' === get(project.id).collector ? 'collector' : 'artist', 'book', { ...project, ...slot }),
       /overlaps/,
     )
   }
