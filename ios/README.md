@@ -35,6 +35,35 @@ xcodebuild -project ios/Backpiece.xcodeproj -scheme Backpiece \
 
 TestFlight/release owners set `DEVELOPMENT_TEAM`, signing, and the real `BACKPIECE_HOST` at archive time.
 
+Password AutoFill uses WebKit’s normal page flows; there is **no** `webcredentials` associated-domain entitlement until the hosted site publishes Apple App Site Association (not present on web today).
+
+### TestFlight / beta without server APNs keys
+
+These are separate concerns:
+
+| Piece | What it is |
+| --- | --- |
+| **App capability** | `aps-environment` in entitlements + Push Notifications capability on the App ID / provisioning profile. Lets the device obtain an APNs **device token** after explicit user opt-in. |
+| **Server provider** | `.p8` key (or certs) and `NOTIFICATIONS_*` secrets on the **backend** to send payloads. Not required to compile, archive, or install a beta. |
+
+**Supported beta path without server credentials:** enable Push on the App ID, ship with `aps-environment` (Debug `development`, Release `production`), keep registration **opt-in only** via `pushEnable`. If token registration fails (unsigned simulator, profile without push, etc.), native code clears the attempt and returns an error to JS — the WebView is unaffected. In-app notifications still work; **do not** call server dispatch until APNs secrets exist.
+
+When the backend adds provider keys, the web owner binds tokens from `pushEnable` / `pushStatus`; no native change required beyond signing.
+
+### UI tests (simulator)
+
+Requires `npm run dev -- --hostname 127.0.0.1`, then:
+
+```bash
+xcodebuild -project ios/Backpiece.xcodeproj -scheme Backpiece \
+  -destination 'platform=iOS Simulator,name=iPhone 27.2' \
+  -derivedDataPath /tmp/BPDerived CODE_SIGNING_ALLOWED=NO test
+```
+
+Runs unit tests plus XCUITest coverage (offline retry, missing-host screen, feed/images/keyboard, iPad landscape). Offline cases use `BACKPIECE_TEST_HOST` (Debug only).
+
+Same-origin images, scripts, and styles load inside the shell; `http`/`https` link taps outside the pinned host open in Safari (e.g. Google Calendar). In-app payments remain simulation/API unless a future build adds Stripe-hosted redirect.
+
 ## JS bridge
 
 Handler: `window.webkit.messageHandlers.backpiece.postMessage(payload)`  

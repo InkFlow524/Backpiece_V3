@@ -6,6 +6,12 @@ struct Origin {
     let url: URL
 
     static var configured: Origin? {
+        #if DEBUG
+        if let test = ProcessInfo.processInfo.environment["BACKPIECE_TEST_HOST"] {
+            if test == "missing" { return nil }
+            if let url = URL(string: test), url.scheme != nil, url.host != nil { return Origin(url: url) }
+        }
+        #endif
         let host = Bundle.main.object(forInfoDictionaryKey: "BackpieceHost") as? String ?? ""
         #if DEBUG && targetEnvironment(simulator)
         if host.isEmpty { return Origin(url: URL(string: "http://127.0.0.1:3000/")!) }

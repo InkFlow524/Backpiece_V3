@@ -36,6 +36,20 @@
                ReferencedContainer = "container:Backpiece.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "D74B1746D22F71728B3B391E"
+               BuildableName = "BackpieceUITests.xctest"
+               BlueprintName = "BackpieceUITests"
+               ReferencedContainer = "container:Backpiece.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -62,6 +76,17 @@
                BlueprintIdentifier = "4951C08BEAB71ACC2C5E1B23"
                BuildableName = "BackpieceTests.xctest"
                BlueprintName = "BackpieceTests"
+               ReferencedContainer = "container:Backpiece.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "D74B1746D22F71728B3B391E"
+               BuildableName = "BackpieceUITests.xctest"
+               BlueprintName = "BackpieceUITests"
                ReferencedContainer = "container:Backpiece.xcodeproj">
             </BuildableReference>
          </TestableReference>

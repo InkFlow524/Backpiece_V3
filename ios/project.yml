@@ -70,16 +70,27 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: local.backpiece.tests
+  BackpieceUITests:
+    platform: iOS
+    type: bundle.ui-testing
+    sources: [BackpieceUITests]
+    dependencies:
+      - target: Backpiece
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: local.backpiece.uitests
 schemes:
   Backpiece:
     build:
       targets:
         Backpiece: all
         BackpieceTests: [test]
+        BackpieceUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
-      targets: [BackpieceTests]
+      targets: [BackpieceTests, BackpieceUITests]
     archive:
       config: Release
