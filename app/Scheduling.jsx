@@ -52,10 +52,13 @@ function monthGrid(month) {
 }
 
 function CollectorWaitlist() {
-  const { s } = useApp()
+  const { s, me } = useApp()
   const { run, busy, error } = useSubmission()
-  const joined = s.scheduling.waitlist
-  const artists = s.users.filter(u => u.role === 'artist' && !u.unavailable && !joined.some(row => row.owner === u.id))
+  if (me.role !== 'collector') return null
+  const joined = s.scheduling?.waitlist ?? []
+  const artists = (s.users ?? []).filter(
+    (u) => u.role === 'artist' && !u.unavailable && !joined.some((row) => row.owner === u.id),
+  )
   function join(e) {
     e.preventDefault()
     const form = e.currentTarget
