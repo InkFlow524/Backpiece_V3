@@ -220,6 +220,8 @@ p {
 .hero-art img.float {
   position: absolute;
   width: 38%;
+  max-height: calc(100% - 40px);
+  object-fit: cover;
   border-radius: 18px;
   border: 1px solid var(--line);
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.45);
@@ -454,10 +456,39 @@ textarea {
     padding-top: 40px;
   }
 
+  .hero {
+    gap: 36px;
+  }
+
+  .hero .actions {
+    position: relative;
+    z-index: 2;
+  }
+
   .hero-art,
   .hero-art img.main {
     min-height: 0;
-    height: 360px;
+    height: 420px;
+  }
+
+  .hero-art {
+    overflow: hidden;
+    border-radius: 28px;
+  }
+
+  .hero-art img.float {
+    width: 34%;
+    max-height: calc(100% - 32px);
+  }
+
+  .hero-art img.float.one {
+    left: 12px;
+    bottom: 16px;
+  }
+
+  .hero-art img.float.two {
+    right: 12px;
+    top: 16px;
   }
 
   .site-nav {
