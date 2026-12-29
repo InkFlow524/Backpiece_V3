@@ -53,7 +53,7 @@ function CheckoutTotal({ mode, cents }) {
     <div className="bp-total">
       <div className="between wrap">
         <Mode mode={mode} />
-        <strong>{money(cents)}</strong>
+        <strong aria-live="polite">{money(cents)}</strong>
       </div>
       <small>{mode === 'stripe' ? 'Stripe test card ending in 4242. No real funds move.' :
         'Simulated locally, without Stripe. No card or real money involved.'}</small>
@@ -125,9 +125,12 @@ export function ProjectCheckout({ project, purpose, offer, onDone }) {
       : Number.isSafeInteger(minutes) && minutes >= 15 && minutes <= 6000 ? prorate(rate, minutes, 60) : 0
     : amount(value)
   const over = purpose === 'hours' && amountCents > account.bankCapacityCents
+  const maximum = purpose === 'tip' ? 1000000 : account.balanceCents - 1
+  const invalid = value && (!amountCents || amountCents > maximum)
   const mode = s.stripe.mode
   async function checkout(e) {
     e.preventDefault()
+    if (invalid || over || !amountCents) return
     const result = await submit('pay', {
       mode, project: project.id, purpose, amountCents, version: project.ledger.length,
       ...(purpose === 'hours' ? { minutes, offer: offer?.id } : {}),
@@ -141,7 +144,7 @@ export function ProjectCheckout({ project, purpose, offer, onDone }) {
       {purpose !== 'tip' && <div className="between"><span>Project balance</span><strong>{money(account.balanceCents)}</strong></div>}
       {purpose === 'hours' && <>
         {offer ? <p>{minutes} minutes · {offer.note || 'Artist offer'}</p> : <label>Block size (hours)
-          <input type="number" name="hours" value={hours} min=".25" max="100" step=".25"
+          <input type="number" name="hours" inputMode="decimal" value={hours} min=".25" max="100" step=".25"
             onChange={(e) => setHours(e.target.value)} required />
           <small>{money(rate)} per hour · Applies to this project only.</small>
         </label>}
@@ -150,13 +153,17 @@ export function ProjectCheckout({ project, purpose, offer, onDone }) {
       </>}
       {['partial','tip'].includes(purpose) && <label>{purpose === 'tip' ? 'Tip' : 'Payment'} amount ($)
         <input type="number" inputMode="decimal" min=".01" step=".01" required value={value}
-          max={purpose === 'tip' ? 10000 : (account.balanceCents - 1) / 100}
+          max={maximum / 100} aria-invalid={!!invalid}
           onChange={(e) => setValue(e.target.value)} placeholder="0.00" />
-        {purpose === 'tip' && <small>Tips are separate from your project balance.</small>}
+        {purpose === 'tip' ? <small>Tips are separate from your project balance.</small>
+          : <small>For the full amount, choose Pay balance.</small>}
       </label>}
+      {invalid && <ErrorText error={`Enter $0.01 to ${money(maximum)} with at most two decimal places.`} />}
+      {purpose === 'partial' && !invalid && amountCents > 0 &&
+        <div className="between" role="status">Remaining after checkout<strong>{money(account.balanceCents - amountCents)}</strong></div>}
       <CheckoutTotal mode={mode} cents={amountCents} />
       <ErrorText error={error} />
-      <button className="btn primary" disabled={busy || !amountCents || over}>
+      <button className="btn primary" disabled={busy || !amountCents || over || !!invalid}>
         <CreditCard size={17} />{busy ? 'Saving…' : purpose === 'hours' ? 'Buy hours' : `Pay ${money(amountCents)} · ${modeName(mode)}`}
       </button>
     </form>
@@ -220,7 +227,7 @@ function PaymentDetails({ payment: p }) {
         open('refund', { amountCents: amount(new FormData(e.currentTarget).get('refund')), refundedCents: p.refundedCents })
       }}>
         <label>Refund amount ($)
-          <input type="number" name="refund" min=".01" max={remaining / 100} step=".01" required
+          <input type="number" inputMode="decimal" name="refund" min=".01" max={remaining / 100} step=".01" required
             readOnly={!!lot} defaultValue={(remaining / 100).toFixed(2)} />
           {lot && <small>Only the remaining unused block can be refunded.</small>}
         </label>

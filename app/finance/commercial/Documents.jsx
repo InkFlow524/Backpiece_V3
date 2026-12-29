@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Download, FileText, Plus, ReceiptText, X } from 'lucide-react'
 import { Modal, useApp } from '../../ui'
 import { formatCents as money } from '../../../lib/finance/money.mjs'
@@ -84,13 +84,13 @@ export function Preview({ doc, close }) {
   </Modal>
 }
 
-function Compose({ kind, project, close, issued }) {
+function Compose({ kind, project, projects, close, issued }) {
   const { s, me } = useApp()
-  const projects = s.finance.projects.filter(billable)
   const [id, setId] = useState(project || projects[0]?.project)
   const quote = projects.find(p => p.project === id)
   const [items, setItems] = useState([])
   const [draft, setDraft] = useState(null)
+  const issuer = useRef(null)
   const state = useAction()
   function preview(event) {
     event.preventDefault()
@@ -114,12 +114,12 @@ function Compose({ kind, project, close, issued }) {
     <div hidden={!!draft}>
       <form className="stack cm" onSubmit={preview}>
         {!project && <label>Project
-          <select value={id} onChange={e => { setId(e.target.value); setItems([]) }}>
+          <select value={id} onChange={e => { setId(e.target.value); setItems([]); state.setError('') }}>
             {projects.map(p => <option key={p.project} value={p.project}>{p.title} · {money(p.priceCents)}</option>)}
           </select>
         </label>}
-        <label>Artist or business name<input name="issuer" maxLength={80} defaultValue={me.name} required /></label>
-        <div className="cm-box stack">
+        <label>Artist or business name<input ref={issuer} name="issuer" maxLength={80} defaultValue={me.name} required /></label>
+        <div className="cm-box stack" key={id}>
           <div className="between"><strong>{quote?.title}</strong><strong>{money(quote?.priceCents || 0)}</strong></div>
           <div className="cm-pair">
             <Amount label="Discount ($)" name="discount" />
@@ -127,7 +127,7 @@ function Compose({ kind, project, close, issued }) {
           </div>
           <small>Enter amounts already included in the quote. Payments and tips come from the ledger.</small>
           {items.map((key, index) => <div className="cm-item" key={key}>
-            <label>Item {index + 1}<input name={`label-${key}`} maxLength={120} required /></label>
+            <label>Item {index + 1}<input name={`label-${key}`} maxLength={120} autoFocus required /></label>
             <Amount label="Amount ($)" name={`amount-${key}`} min=".01"
               defaultValue={index === 0 && quote ? dollars(quote.priceCents) : ''} required />
             <button className="icon-btn" type="button" aria-label={`Remove item ${index + 1}`}
@@ -138,7 +138,7 @@ function Compose({ kind, project, close, issued }) {
             <Plus size={14} />{items.length ? 'Add line item' : 'Itemize quote'}
           </button>}
         </div>
-        <label>Client note<input name="memo" maxLength={240} placeholder="Optional terms or thank-you note" /></label>
+        <label key={`memo-${id}`}>Client note<input name="memo" maxLength={240} placeholder="Optional terms or thank-you note" /></label>
         <Save state={state}>Preview {kind}</Save>
       </form>
     </div>
@@ -147,7 +147,11 @@ function Compose({ kind, project, close, issued }) {
       state.submit('document', draft.input, result => issued(result.id))
     }}>
       <div className="between wrap">
-        <button type="button" className="btn" onClick={() => { state.setError(''); setDraft(null) }}>Edit</button>
+        <button type="button" className="btn" autoFocus onClick={() => {
+          state.setError('')
+          setDraft(null)
+          requestAnimationFrame(() => issuer.current?.focus())
+        }}>Edit</button>
         <DownloadPDF doc={draft.doc} />
       </div>
       <Paper doc={draft.doc} />
@@ -164,13 +168,15 @@ export function Documents(props) {
   const { documents } = commercialReport(s.commercial, filters)
   const issued = s.commercial.documents.find(d => d.id === dialog?.id)
   const projects = s.finance?.projects.filter(p => billable(p) && (!filters.project || p.project === filters.project))
+  const paid = projects?.filter(p => p.cashCents > 0)
   const create = me.role === 'artist' && !!projects?.length
   const close = () => setDialog(null)
   if (props.embedded && !create && !documents.length) return null
   return <section className="cm stack">
     <Description title="Invoices & receipts" actions={create && <div className="row wrap">
       <button className="btn ghost" onClick={() => setDialog({ kind: 'invoice' })}><FileText size={16} />New invoice</button>
-      <button className="btn primary" onClick={() => setDialog({ kind: 'receipt' })}><ReceiptText size={16} />New receipt</button>
+      <button className="btn primary" disabled={!paid.length} onClick={() => setDialog({ kind: 'receipt' })}><ReceiptText size={16} />New receipt</button>
+      {!paid.length && <small>Record a payment before issuing a receipt.</small>}
     </div>}>{props.embedded ? 'Project copies · visible to both participants' : 'Dated project records · download as PDF'}</Description>
     {documents.length ? <div className="cm-list">{[...documents].sort((a,b) => b.created.localeCompare(a.created)).map(d =>
       <button key={d.id} className="cm-line" onClick={() => setDialog({ id: d.id })}>
@@ -178,7 +184,8 @@ export function Documents(props) {
         <span>{money(d.current?.paidCents ?? d.paidCents)}
           <small>{money(d.current?.dueCents ?? d.dueCents)} due · {d.current?.paymentStatus || 'issued'}</small></span>
       </button>)}</div> : !props.embedded && <p className="cm-empty">{create ? 'No documents issued in this selection.' : 'Documents appear here after a project is quoted and billed.'}</p>}
-    {dialog?.kind && <Compose kind={dialog.kind} project={filters.project} close={close} issued={id => setDialog({ id })} />}
+    {dialog?.kind && <Compose kind={dialog.kind} project={filters.project} projects={dialog.kind === 'receipt' ? paid : projects}
+      close={close} issued={id => setDialog({ id })} />}
     {issued && <Preview doc={issued} close={close} />}
   </section>
 }
