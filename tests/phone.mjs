@@ -76,7 +76,7 @@ try {
   await artist.locator('.detail-photo img').evaluate((i) => i.decode())
   await collector.reload()
   await button(collector, `Wild iris ${suffix}`).click()
-  await button(collector, 'Follow').click()
+  await button(collector.locator('.detail'), 'Follow').click()
   await button(collector, 'Following').waitFor()
   await button(collector, 'Like').click()
   await button(collector, 'Unlike').waitFor()

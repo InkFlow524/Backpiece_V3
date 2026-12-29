@@ -10,6 +10,7 @@ const program = `
 import {transaction} from './lib/db.mjs'
 import {handle} from './lib/session.mjs'
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 const saved=process.env.DEMO
 const req={cookies:{get:name=>name==='bp_demo'&&saved?{value:saved}:null},headers:new Headers()}
 const {state,cookies}=await handle(req,{type:'open'})
@@ -18,6 +19,15 @@ if(!saved){
   process.stdout.write(cookies.bp_demo)
 }else{
   assert.equal(state.posts.find(p=>p.id==='work1').comments.at(-1).text,'Survives restart')
+  const file=new File([await readFile('public/art/relic.webp')],'test.webp',{type:'image/webp'})
+  await assert.rejects(handle(req,{type:'upload',actor:'artist'},file),{status:401})
+  await transaction(sql=>sql("insert into media select gen_random_uuid(),id,'collector',repeat('x',16777216)::bytea from networks"))
+  await assert.rejects(handle(req,{type:'upload',actor:'collector'},file),{status:413})
+  assert.equal(Number((await transaction(sql=>sql('select count(*) as n from media')))[0].n),1)
+  await transaction(sql=>sql("update networks set body=body||jsonb_build_object('padding',repeat('x',262144))"))
+  await assert.rejects(handle(req,{type:'comment',actor:'collector',id:'work1',text:'Over budget'}),{status:413})
+  const check=await handle(req,{type:'open'})
+  assert.equal(check.state.posts.find(p=>p.id==='work1').comments.at(-1).text,'Survives restart')
 }
 await (await globalThis.backpieceLocal).close()
 `
@@ -33,7 +43,7 @@ try {
   const cookie = run()
   assert.match(cookie, /^[a-f0-9]{64}$/)
   run(cookie)
-  console.log('PASS: session and comment persist across two processes')
+  console.log('PASS: restart persistence, upload authorization and media/network quota rollbacks')
 } finally {
   await rm(dir, { recursive: true, force: true })
 }

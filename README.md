@@ -16,6 +16,8 @@ For a shared test, use **Demo → Create account** in two browser profiles. Regi
 
 Email/password accounts use salted scrypt and hashed 30-day session tokens in HttpOnly cookies. Each browser demo has a separate network key. Mutations lock a PostgreSQL network row before validation and commit. This keeps flash inventory, project changes, appointments and signed ledger entries atomic for the evaluation cohort. The server returns role-specific projections. Uploads are resized, re-encoded without metadata and stored in PostgreSQL; private media is read only after checking the current viewer's access. Only deliberately public images from the registered network can appear on a public share page. The service worker caches only static catalog art and fonts.
 
+The evaluation caps registered accounts at 250, active sessions per account at eight, and demo networks at 500. The registered network has a 2 MiB record and 256 MiB media budget (64 MiB per account); each demo has a 256 KiB record budget, with 64 MiB of media across all demos (16 MiB per demo identity). Each group allows up to 3,000 photos, no more than 150 per identity. Excess writes fail without committing changes.
+
 This is not a large-scale production design. The public network uses one JSONB record and full projection refreshes; split high-volume records and media into indexed tables and object storage before scaling. No password recovery, email verification, content moderation, consent records, real payments, external notifications, calendar sync or hosted language model are configured. Use non-sensitive test data. A real launch needs operational controls, legal and privacy review, backup and restore procedures, and production integrations.
 
 ## Verification
