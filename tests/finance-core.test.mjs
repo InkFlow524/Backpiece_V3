@@ -404,8 +404,9 @@ test('periods use calendar boundaries, DST, previous period and local Monday; bo
 
 test('money conversion never accepts sub-cent or partially parsed numbers', () => {
   assert.equal(toCents('123.45'), 12345)
+  assert.equal(toCents('.05'), 5)
   assert.equal(toCents(0.29), 29)
   assert.equal(formatCents(-29), '-$0.29')
-  for (const invalid of ['', '15x', 1.001, '1e1', true, Infinity, null, '999999999999999'])
+  for (const invalid of ['', '.', '.001', '15x', 1.001, '1e1', true, Infinity, null, '999999999999999'])
     assert.throws(() => toCents(invalid))
 })
