@@ -11,8 +11,6 @@ Manual helpers for uploading builds to **TestFlight**. Nothing runs in CI, bills
 
 Uploading a build does **not** publish on the App Store. External testing still requires adding the build to an external group and (for the first build on a version) **TestFlight App Review** — separate from a store submission.
 
-**Avoid accidental lockout:** Do **not** use `--internal-only` if Ryan’s tattoo artist friends should test. Default `upload` is the external path.
-
 After upload, in App Store Connect:
 
 1. TestFlight → external group → Add build.  
@@ -37,7 +35,8 @@ Optional web env on publish: `NEXT_PUBLIC_BACKPIECE_OPERATOR`, `NEXT_PUBLIC_BACK
 ## Prerequisites
 
 - macOS with **Xcode 27.2** (`xcode-select -p`)
-- Committed `ios/Backpiece.xcodeproj` on branch `cursor/native-ios-e0d6` (universal iOS/iPadOS **17.0+**, `TARGETED_DEVICE_FAMILY=1,2`, no Mac Catalyst). Merge or check out that tree before `archive`; the script only verifies `ios/Backpiece.xcodeproj/project.pbxproj` exists.
+- Integrated native shell in this repo: `ios/Backpiece.xcodeproj` (universal iOS/iPadOS **17.0+**, `TARGETED_DEVICE_FAMILY=1,2`, no Mac Catalyst), `ios/README.md` for WKWebView, bridge, and push notes. The release script only checks that `ios/Backpiece.xcodeproj/project.pbxproj` exists.
+- No **webcredentials** associated-domain entitlement or hosted AASA file is required for TestFlight archive/upload (Password AutoFill uses normal web flows; see `ios/README.md`).
 - Hosted app at the same hostname (`/privacy`, `/support`)
 - `validate` / default `upload`: team API key at `~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8` plus `ASC_KEY_ID`, `ASC_ISSUER_ID`
 
