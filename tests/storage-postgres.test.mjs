@@ -35,6 +35,8 @@ async function withDisposableDb(t, fn) {
   await admin.query(`create database ${name}`)
   await admin.end()
   const p = new pg.Pool({ connectionString: dbUrl(name), max: 4 })
+  // Parallel suites drop disposable DBs; terminated idle clients must not become uncaughtException.
+  p.on('error', () => {})
   try {
     const client = await p.connect()
     await migrate(client, true)
