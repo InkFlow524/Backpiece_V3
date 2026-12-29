@@ -1,0 +1,134 @@
+[
+  {
+    "src": "/flash/01-atlas.webp",
+    "kind": "flash",
+    "title": "Night Watch",
+    "style": "Blackwork",
+    "placement": "Upper back",
+    "subject": "Moth",
+    "alt": "A black moth spreads scalloped wings marked with four eyes beneath a crescent moon.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/02-crane.webp",
+    "kind": "flash",
+    "title": "First Light",
+    "style": "Japanese",
+    "placement": "Shoulder",
+    "subject": "Crane",
+    "alt": "A red-crowned crane banks across a vermilion sun, its black flight feathers fanned wide.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/03-poppy.webp",
+    "kind": "flash",
+    "title": "Paper Poppy",
+    "style": "Fine Line",
+    "placement": "Forearm",
+    "subject": "Poppy",
+    "alt": "A fine-lined poppy opens above a drooping bud on crossed, gently curving stems.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/04-panther.webp",
+    "kind": "flash",
+    "title": "Velvet Bite",
+    "style": "Traditional",
+    "placement": "Upper arm",
+    "subject": "Panther",
+    "alt": "A crouching black panther with amber eyes holds a red rose between its teeth.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/05-reliquary.webp",
+    "kind": "flash",
+    "title": "Onyx Reliquary",
+    "style": "Ornamental",
+    "placement": "Sternum",
+    "subject": "Filigree",
+    "alt": "Black filigree curls around a faceted onyx jewel with fine chains and a long pendant below.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/06-koi.webp",
+    "kind": "flash",
+    "title": "Against the Tide",
+    "style": "Japanese",
+    "placement": "Calf",
+    "subject": "Koi",
+    "alt": "An indigo koi with vermilion markings twists upward through curling foam.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/07-comet.webp",
+    "kind": "flash",
+    "title": "Comet Hare",
+    "style": "Blackwork",
+    "placement": "Thigh",
+    "subject": "Hare",
+    "alt": "A finely engraved black hare leaps among four-pointed stars with a halo behind its head.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/08-ivy.webp",
+    "kind": "flash",
+    "title": "Ivy Oath",
+    "style": "Ornamental",
+    "placement": "Spine",
+    "subject": "Dagger",
+    "alt": "A vine of dark ivy spirals down the blade of a pointed dagger with a jeweled Gothic hilt.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/09-medusa.webp",
+    "kind": "flash",
+    "title": "Slow Drift",
+    "style": "Fine Line",
+    "placement": "Ribs",
+    "subject": "Jellyfish",
+    "alt": "A translucent jellyfish trails ruffled arms and looping threadlike tentacles beneath a stippled bell.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/10-clipper.webp",
+    "kind": "flash",
+    "title": "Black Pennant",
+    "style": "Blackwork",
+    "placement": "Thigh",
+    "subject": "Clipper ship",
+    "alt": "An engraved sailing ship with billowing sails and black pennants cuts through breaking waves.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/11-peony.webp",
+    "kind": "flash",
+    "title": "Midnight Botan",
+    "style": "Japanese",
+    "placement": "Shoulder",
+    "subject": "Peony",
+    "alt": "A single peony with layered pale petals and sweeping ink-black leaves.",
+    "width": 864,
+    "height": 1152
+  },
+  {
+    "src": "/flash/12-votive.webp",
+    "kind": "flash",
+    "title": "Votive",
+    "style": "Traditional",
+    "placement": "Chest",
+    "subject": "Sacred heart",
+    "alt": "Black thorns encircle a cherry-red heart crowned with golden flames and radiating spikes of light.",
+    "width": 864,
+    "height": 1152
+  }
+]

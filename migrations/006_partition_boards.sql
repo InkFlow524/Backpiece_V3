@@ -1,0 +1,1 @@
+create table board_records partition of network_records for values in ('boards');
