@@ -21,9 +21,11 @@ import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
+  Maximize2,
 } from 'lucide-react'
 import { useApp, Modal, Byline, Follow, Avatar, Tabs, Empty, relative } from './ui'
 import { SafetyActions } from './Privacy'
+import ArtworkViewer from './ArtworkViewer'
 
 export function BoardForm({ post, board, done }) {
   const { act } = useApp()
@@ -240,6 +242,7 @@ function Detail() {
   const { s, id, me, go, act, open } = useApp()
   const p = s.posts.find((p) => p.id === id)
   const [photo, set] = useState(0)
+  const [expanded, expand] = useState(false)
   const [copy, write] = useState('')
   if (!p)
     return (
@@ -271,7 +274,10 @@ function Detail() {
       </div>
       <div className="detail">
         <div className="detail-photo">
-          <img src={images[photo]} alt={p.alt || p.title} />
+          <button className="expand-art" onClick={() => expand(true)} aria-label="View full-screen artwork">
+            <img src={images[photo]} alt={p.alt || p.title} />
+            <span><Maximize2 size={19} /></span>
+          </button>
           {images.length > 1 && (
             <>
               <div className="between">
@@ -296,6 +302,16 @@ function Detail() {
             </>
           )}
         </div>
+        {expanded && (
+          <ArtworkViewer
+            title={p.title}
+            alt={p.alt}
+            images={images}
+            photo={photo}
+            onPhoto={set}
+            onClose={() => expand(false)}
+          />
+        )}
         <section className="detail-body stack">
           <div className="between">
             <Byline user={user} />
