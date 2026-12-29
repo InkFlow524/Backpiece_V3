@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { generateKeyPairSync, verify } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 import { migrate } from '../scripts/migrate.mjs'
 import { createNetworkState, loadNetwork, saveNetwork } from '../lib/storage/network.mjs'
@@ -218,4 +219,209 @@ test('durable in-app reminders, demo isolation, dispatch commit boundaries, dedu
   assert.ok(!JSON.stringify(center).includes('fixture.invalid'))
   assert.ok(!(await run(sql => sql('select * from notification_events'))).some(row =>
     JSON.stringify(row).includes('PRIVATE') || JSON.stringify(row).includes(token)))
+})
+
+// Disposable local signing fixture, never an Apple key. Every simulated
+// provider exchange goes through an injected transport, not a network client.
+function appleFixture() {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+  const device = { token: 'ab'.repeat(32), environment: 'sandbox', topic: 'invalid.fixture.app' }
+  const env = {
+    NOTIFICATIONS_MODE: 'live', NOTIFICATIONS_CHANNELS: 'apns', NOTIFICATIONS_ORIGIN: 'https://fixture.invalid',
+    APNS_ENVIRONMENT: device.environment, APNS_TOPIC: device.topic, APNS_TEAM_ID: 'FIXTURE123', APNS_KEY_ID: 'FIXTURE456',
+    APNS_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  }
+  return { device, env, publicKey }
+}
+
+test('Apple is independently gated; only signed fixed-content alerts reach the mock transport', async () => {
+  const { device, env, publicKey } = appleFixture()
+  const job = { channel: 'apns', id: crypto.randomUUID(), network: 'public', apns_device: crypto.randomUUID(),
+    actor: collector.id, kind: 'appointment', starts_at: when(24), device, text: 'PRIVATE' }
+  const calls = []
+  const apns = async (...args) => { calls.push(args); return { status: 200 } }
+  for (const key of Object.keys(env)) {
+    assert.equal(await deliver(job, { env: { ...env, [key]: '' }, apns }), 'cancelled')
+  }
+  for (const extra of [{ NOTIFICATIONS_MODE: 'preview' }, { NOTIFICATIONS_CHANNELS: 'push' },
+    { APNS_PRIVATE_KEY: 'invalid' }, { APNS_ENVIRONMENT: 'test' }, { NOTIFICATIONS_ORIGIN: 'http://fixture.invalid' }])
+    assert.equal(await deliver(job, { env: { ...env, ...extra }, apns }), 'cancelled')
+  assert.equal(await deliver({ ...job, network: 'demo' }, { env, apns }), 'cancelled')
+  assert.equal(await deliver({ ...job, device: { ...device, topic: 'invalid.other' } }, { env, apns }), 'cancelled')
+  assert.equal(calls.length, 0)
+  assert.equal(await deliver(job, { env, apns }), 'accepted')
+  const [[host, headers, body]] = calls
+  assert.equal(host, 'https://api.sandbox.push.apple.com')
+  assert.equal(headers[':path'], `/3/device/${device.token}`)
+  assert.equal(headers['apns-topic'], device.topic)
+  assert.equal(headers['apns-expiration'], '0')
+  const [header, payload, signature] = headers.authorization.slice(7).split('.')
+  assert.ok(verify('sha256', Buffer.from(`${header}.${payload}`), { key: publicKey, dsaEncoding: 'ieee-p1363' },
+    Buffer.from(signature, 'base64url')))
+  assert.deepEqual(JSON.parse(body), {
+    aps: { alert: { title: 'Backpiece', body: 'Open Backpiece to check your notifications.' } },
+    url: 'https://fixture.invalid/#notifications',
+  })
+  assert.equal(await deliver(job, { env, apns: async () => ({ status: 400, reason: 'BadDeviceToken' }) }), 'expired')
+  assert.equal(await deliver(job, { env, apns: async () => { throw Error('PRIVATE') } }), 'failed')
+})
+
+test('Apple device consent is session-bound, multi-device, private and uses the shared outbox', async t => {
+  const { device, env } = appleFixture()
+  const db = new PGlite()
+  t.after(() => db.close())
+  await db.transaction(tx => migrate(tx))
+  const run = work => db.transaction(tx => work((q, p) => tx.query(q, p).then(r => r.rows)))
+  const ctx = sql => ({ sql, demo: false, network: 'public' })
+  const s = fixture()
+  const one = crypto.randomUUID(), two = crypto.randomUUID(), other = crypto.randomUUID()
+  const act = (action, session = one, actor = collector) =>
+    run(sql => actNotifications(s, actor, action, ctx(sql), session))
+  const center = async () => (await run(sql => viewNotifications(s, collector, ctx(sql), {
+    users: s.users, projects: s.projects, notifications: [],
+  }, one))).notificationCenter
+  await run(async sql => {
+    await createNetworkState(sql, 'public', s)
+    for (const { id } of s.users) await sql("insert into accounts(id,email,password_hash) values($1,$2,'test')",
+      [id, `${id}@fixture.invalid`])
+    for (const [session, user] of [[one, collector], [two, collector], [other, artist]])
+      await sql("insert into sessions(token_hash,network,actor) values($1,'public',$2)", [session, user.id])
+  })
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  const enable = { type: 'notifications.apnsEnable', device, consent: true }
+  Object.assign(process.env, env, { NOTIFICATIONS_MODE: 'preview' })
+  await assert.rejects(act(enable), /unavailable/)
+  Object.assign(process.env, env)
+  await assert.rejects(run(sql => actNotifications(s, collector, enable, { ...ctx(sql), demo: true }, one)), /unavailable/)
+  await assert.rejects(act(enable, other), /Sign in/)
+  await assert.rejects(act({ ...enable, consent: false }), /permission/)
+  for (const extra of [{ environment: 'production' }, { topic: 'invalid.other' }, { token: '../bad' }])
+    await assert.rejects(act({ ...enable, device: { ...device, ...extra } }), /environment/)
+  await act(enable)
+  await assert.rejects(act(enable, other, artist), /already connected/)
+  const second = { ...device, token: 'cd'.repeat(40) }
+  await act({ ...enable, device: second }, two)
+  const first = await center()
+  assert.equal(first.apple.devices.length, 2)
+  assert.equal(first.apple.devices.filter(d => d.current).length, 1)
+  const deviceId = first.apple.devices.find(d => d.current).id
+  const remove = { type: 'notifications.unsubscribe', channel: 'apns', deviceId }
+  await act(remove, other, artist)
+  const rotated = { ...device, token: 'ef'.repeat(32) }
+  const refresh = { type: 'notifications.apnsRefresh', deviceId, device: rotated }
+  assert.equal((await act(refresh, two)).refreshed, false)
+  assert.equal((await act(refresh)).refreshed, true)
+  async function enqueueMessage() {
+    await run(async sql => {
+      const state = await loadNetwork(sql, 'public')
+      const snapshot = notificationSnapshot(state)
+      state.messages.push({ id: crypto.randomUUID(), from: artist.id, to: collector.id, text: 'PRIVATE' })
+      await syncNotifications(state, artist, { type: 'send' }, snapshot, ctx(sql))
+      await syncNotifications(state, artist, { type: 'send' }, snapshot, ctx(sql))
+      await saveNetwork(sql, 'public', state)
+    })
+  }
+  const calls = []
+  const options = { env, apns: async (_, headers) => {
+    calls.push(headers[':path'])
+    return { status: 200 }
+  } }
+  await enqueueMessage()
+  await Promise.all([dispatch(run, options), dispatch(run, options)])
+  assert.deepEqual(calls.sort(), [second, rotated].map(d => `/3/device/${d.token}`).sort())
+  await enqueueMessage()
+  const clock = offset => when(offset).slice(11, 16)
+  const quiet = { ...defaults, zone: 'UTC', quiet: true, from: clock(-1), until: clock(1) }
+  await act({ type: 'notifications.save', settings: quiet, version: 0 })
+  assert.equal((await dispatch(run, options)).skipped, 2)
+  assert.equal(calls.length, 2)
+  await act({ type: 'notifications.save', version: 1,
+    settings: { ...defaults, topics: { ...defaults.topics, messages: false } } })
+  assert.equal((await run(sql => sql("select 1 from notification_events where status='queued'"))).length, 0)
+  await act({ type: 'notifications.save', settings: defaults, version: 2 })
+  await enqueueMessage()
+  await act(remove, two)
+  assert.equal((await act(refresh)).refreshed, false)
+  assert.equal((await dispatch(run, options)).accepted, 1)
+  assert.equal(calls.at(-1), `/3/device/${second.token}`)
+  await act(enable)
+  await enqueueMessage()
+  await run(sql => sql('delete from sessions where token_hash=$1', [two]))
+  const result = await dispatch(run, { env, apns: async () => ({ status: 410 }) })
+  assert.deepEqual(result, { skipped: 1, failed: 1, accepted: 0 })
+  assert.equal((await center()).apple.devices.length, 0)
+  await act(enable)
+  await enqueueMessage()
+  await run(sql => sql('delete from sessions where token_hash=$1', [one]))
+  assert.equal((await dispatch(run, options)).skipped, 1)
+  assert.equal((await run(sql => sql('select * from notification_apns_devices'))).length, 0)
+  const projected = JSON.stringify([first, await center(), await run(sql => sql('select * from notification_events'))])
+  for (const secret of [one, two, device.token, second.token, rotated.token, 'PRIVATE']) assert.ok(!projected.includes(secret))
+})
+
+test('session transitions revoke Apple bindings but keep saved preferences', async t => {
+  const { device, env } = appleFixture()
+  const db = new PGlite()
+  t.after(() => db.close())
+  await db.transaction(tx => migrate(tx))
+  const run = work => db.transaction(tx => work((q, p) => tx.query(q, p).then(r => r.rows)))
+  const ctx = sql => ({ sql, demo: false, network: 'public' })
+  const sessionA = crypto.randomUUID(), sessionB = crypto.randomUUID()
+  const other = crypto.randomUUID()
+  const s = fixture()
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  Object.assign(process.env, env)
+  await run(async sql => {
+    await createNetworkState(sql, 'public', s)
+    for (const [id, email] of [[collector.id, 'c@fixture.invalid'], [artist.id, 'a@fixture.invalid']])
+      await sql("insert into accounts(id,email,password_hash) values($1,$2,'test')", [id, email])
+    await sql("insert into sessions(token_hash,network,actor) values($1,'public',$2)", [sessionA, collector.id])
+  })
+  await run(sql => actNotifications(s, collector, { type: 'notifications.apnsEnable', device, consent: true }, ctx(sql), sessionA))
+  const tuned = structuredClone(defaults)
+  tuned.leadHours = 4
+  await run(sql => actNotifications(s, collector, { type: 'notifications.save', settings: tuned, version: 0 }, ctx(sql), sessionA))
+  const { revokeAppleSessions } = await import('../lib/notifications/devices.mjs')
+  await run(sql => revokeAppleSessions(sql, [sessionA]))
+  await run(sql => sql('delete from sessions where token_hash=$1', [sessionA]))
+  const prefs = await run(sql => sql('select version,settings from notification_preferences where actor=$1', [collector.id]))
+  assert.equal(prefs[0].version, 1)
+  assert.equal(prefs[0].settings.leadHours, 4)
+  assert.equal((await run(sql => sql('select * from notification_apns_devices'))).length, 0)
+  await run(sql => sql("insert into sessions(token_hash,network,actor) values($1,'public',$2)", [sessionB, collector.id]))
+  const rebound = await run(sql => actNotifications(s, collector, {
+    type: 'notifications.apnsEnable', consent: true, device: { ...device, token: 'bb'.repeat(32) },
+  }, ctx(sql), sessionB))
+  assert.ok(rebound.message)
+  await run(sql => sql("insert into sessions(token_hash,network,actor) values($1,'public',$2)", [other, artist.id]))
+  const borrowed = 'aa'.repeat(32)
+  await run(sql => actNotifications(s, artist, {
+    type: 'notifications.apnsEnable', consent: true, device: { ...device, token: borrowed },
+  }, ctx(sql), other))
+  await run(sql => revokeAppleSessions(sql, [other]))
+  await run(sql => sql('delete from sessions where token_hash=$1', [other]))
+  assert.equal((await run(sql => sql('select * from notification_apns_devices where token=$1', [borrowed]))).length, 0)
+  const [current] = await run(sql => sql('select id from notification_apns_devices where session_hash=$1', [sessionB]))
+  const stolen = await run(sql => actNotifications(s, collector, {
+    type: 'notifications.unsubscribe', channel: 'apns', deviceId: current.id,
+  }, ctx(sql), sessionB))
+  assert.ok(stolen.message)
+  const reclaimed = await run(sql => actNotifications(s, collector, {
+    type: 'notifications.apnsEnable', consent: true, device: { ...device, token: borrowed },
+  }, ctx(sql), sessionB))
+  assert.ok(reclaimed.message)
+  assert.equal((await run(sql => sql('select actor from notification_apns_devices where token=$1', [borrowed])))[0].actor,
+    collector.id)
 })
