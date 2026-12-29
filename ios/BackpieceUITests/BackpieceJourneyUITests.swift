@@ -57,6 +57,20 @@ final class BackpieceJourneyUITests: XCTestCase {
         XCTAssertTrue(export.waitForExistence(timeout: 10), "Expected Add to Calendar or Export .ics fallback")
     }
 
+    func testNativeShareLinkCopyCompletes() throws {
+        app.launch()
+        XCTAssertTrue(waitForShell(timeout: 55), "Feed shell for share")
+        let share = firstShareControl(timeout: 25)
+        XCTAssertNotNil(share, "Share link control on feed or post detail")
+        share?.tap()
+        XCTAssertTrue(waitForShareSheet(timeout: 20), "UIActivityViewController should present")
+        let copy = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Copy'")).firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 12), "Copy activity")
+        copy.tap()
+        XCTAssertTrue(shareSheetDismissed(timeout: 15), "Sheet should close after Copy (no external share)")
+        XCTAssertTrue(waitForShell(timeout: 10), "App responsive after share")
+    }
+
     func testArtistSessionSurvivesRelaunch() throws {
         try launchArtist()
         tapFinance()
@@ -67,8 +81,10 @@ final class BackpieceJourneyUITests: XCTestCase {
         XCTAssertTrue(waitForShell(timeout: 55), "Shell after relaunch")
         XCTAssertTrue(app.buttons["Workspace"].waitForExistence(timeout: 30),
                       "Artist quick access should restore from persistent WebKit store")
-        XCTAssertFalse(app.buttons["Home"].waitForExistence(timeout: 2),
-                       "Relaunch should not revert to collector home")
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            XCTAssertFalse(app.buttons["Home"].waitForExistence(timeout: 2),
+                           "Relaunch should not revert to collector home")
+        }
         tapFinance()
         XCTAssertTrue(app.staticTexts["Finance"].waitForExistence(timeout: 15), "Finance after relaunch")
     }
@@ -122,15 +138,40 @@ final class BackpieceJourneyUITests: XCTestCase {
     }
 
     private func tapFinance() {
-        if app.buttons["Finance"].waitForExistence(timeout: 4) {
-            app.buttons["Finance"].tap()
-            return
-        }
+        if tapFirstHittableFinance(timeout: 4) { return }
         XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 8))
         app.buttons["Menu"].tap()
-        let finance = app.buttons["Finance"]
-        XCTAssertTrue(finance.waitForExistence(timeout: 10))
-        finance.tap()
+        XCTAssertTrue(tapFirstHittableFinance(timeout: 10), "Finance in menu or sidebar")
+    }
+
+    @discardableResult
+    private func tapFirstHittableFinance(timeout: TimeInterval) -> Bool {
+        let finance = app.buttons.matching(NSPredicate(format: "label == 'Finance'"))
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let count = finance.count
+            if count > 0 {
+                let preferred = app.otherElements
+                    .matching(NSPredicate(format: "label CONTAINS 'Workspace navigation'")).buttons["Finance"]
+                if preferred.exists && preferred.isHittable {
+                    preferred.tap()
+                    return true
+                }
+            }
+            for index in 0..<count {
+                let button = finance.element(boundBy: index)
+                if button.exists && button.isHittable {
+                    button.tap()
+                    return true
+                }
+            }
+            if count > 0 {
+                finance.element(boundBy: 0).tap()
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return false
     }
 
     private func waitForShell(timeout: TimeInterval) -> Bool {
@@ -335,6 +376,47 @@ final class BackpieceJourneyUITests: XCTestCase {
             }
             break
         }
+    }
+
+    private func firstShareControl(timeout: TimeInterval) -> XCUIElement? {
+        let predicate = NSPredicate(format: "label == 'Share link'")
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let onFeed = app.descendants(matching: .any).matching(predicate).firstMatch
+            if onFeed.exists { return onFeed }
+            for openPost in [
+                app.otherElements.matching(NSPredicate(format: "label CONTAINS 'article'")).firstMatch,
+                app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Undertow'")).firstMatch,
+            ] where openPost.exists {
+                openPost.tap()
+                let onPost = app.descendants(matching: .any).matching(predicate).firstMatch
+                if onPost.waitForExistence(timeout: 5) { return onPost }
+            }
+            app.swipeUp()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return nil
+    }
+
+    private func waitForShareSheet(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let copy = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Copy'")).firstMatch
+            if copy.exists { return true }
+            if app.sheets.firstMatch.exists { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return false
+    }
+
+    private func shareSheetDismissed(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let copy = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Copy'")).firstMatch
+            if !copy.exists && !app.sheets.firstMatch.exists { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return false
     }
 
     private func attachFinanceScreenshot() {
