@@ -15,7 +15,7 @@ const statusLabel = {
 
 export default function AppointmentCard({ item, project, zone, onBook }) {
   const { s, me } = useApp()
-  const { run, busy } = useSubmission()
+  const { run, busy, error } = useSubmission()
   const canManageArtist = me.role === 'artist' && project.artist === me.id
   const studio = me.role === 'studio'
   const collector = person(s, project.collector)
@@ -24,6 +24,7 @@ export default function AppointmentCard({ item, project, zone, onBook }) {
   const wall = localTime(item.start, zone)
   const live = ['scheduled', 'pending'].includes(item.status)
   const pending = item.status === 'pending'
+  const movePending = project.appointments.some(a => a.status === 'pending' && a.replaces === item.id)
   function act(type, fields = {}) {
     run(type, { id: project.id, appointment: item.id, ...fields })
   }
@@ -53,6 +54,7 @@ export default function AppointmentCard({ item, project, zone, onBook }) {
             hour: 'numeric',
             minute: '2-digit',
             timeZone: zone,
+            timeZoneName: 'short',
           })}
           {' · '}
           {duration(item.minutes)} · {item.kind === 'consult' ? 'Consultation' : 'Tattoo'}
@@ -76,7 +78,7 @@ export default function AppointmentCard({ item, project, zone, onBook }) {
               <ExternalLink size={14} /> Google
             </a>
           )}
-          {live && !studio && (
+          {!pending && !movePending && !studio && (
             <button type="button" className="btn small ghost" disabled={busy} onClick={() => onBook?.(project, item)}>
               <CalendarPlus size={14} /> Reschedule
             </button>
@@ -113,6 +115,8 @@ export default function AppointmentCard({ item, project, zone, onBook }) {
       {pending && me.role === 'collector' && (
         <small className="muted">Waiting for {tattooArtist?.name} to approve this {item.replaces ? 'reschedule' : 'request'}.</small>
       )}
+      {movePending && <small className="muted">This visit stays booked until the reschedule request is approved.</small>}
+      {error}
     </article>
   )
 }
