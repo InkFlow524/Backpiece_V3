@@ -16,6 +16,7 @@ import { useApp, Avatar, Byline, Name, Follow, Modal, Tabs, Empty, Upload, relat
 import { Grid, BoardForm, Share } from './Gallery'
 import Community, { CommunityProfile } from './Community'
 import { SafetyActions } from './Privacy'
+import { Attachment } from './ArtworkViewer'
 
 function Publish() {
   const { me, s, act, go } = useApp()
@@ -473,31 +474,43 @@ function Boards({ owner }) {
     </div>
   )
 }
-function Messages() {
+function Thread({ user }) {
   const { s, me, id, go, act } = useApp()
   const [draft, set] = useState(''),
     [image, attach] = useState(''),
     [picker, pick] = useState(false),
-    [q, search] = useState('')
-  const user = s.users.find((u) => u.id === id && u.id !== me.id && !u.unavailable)
-  const messages = user ? s.messages.filter((m) => m.from === id || m.to === id) : []
+    [uploading, setUploading] = useState(false),
+    [sending, setSending] = useState(false)
+  const messages = s.messages.filter((m) => m.from === id || m.to === id)
   const inbox = useRef(null)
+  const atEnd = useRef(true)
+  function showLatest() {
+    if (atEnd.current && inbox.current) inbox.current.scrollTop = inbox.current.scrollHeight
+  }
   const unread = s.notifications.some((n) => n.route === 'messages/' + id && !n.read)
   useEffect(() => {
-    if (inbox.current) inbox.current.scrollTop = inbox.current.scrollHeight
-    if (user && unread) act('notifyRead', { route: 'messages/' + id })
+    const observer = new ResizeObserver(showLatest)
+    observer.observe(inbox.current)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    showLatest()
+    if (unread) act('notifyRead', { route: 'messages/' + id })
   }, [id, messages.length, unread])
-  if (user)
-    return (
+  return (
       <div className="thread narrow stack">
-        <div className="row">
+        <div className="thread-head row">
           <button className="icon-btn" onClick={() => go('messages')} aria-label="All messages">
             <ArrowLeft />
           </button>
           <Byline user={user} />
           <SafetyActions user={user} />
         </div>
-        <div className="messages stack" ref={inbox}>
+        <div className="messages stack" role="log" aria-label="Conversation" ref={inbox}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            atEnd.current = el.scrollHeight - el.clientHeight - el.scrollTop < 48
+          }}>
           {!messages.length && (
             <Empty title={'Message ' + user.name}>
               <p>Share your ideas, ask about pricing, or plan your next session.</p>
@@ -505,36 +518,43 @@ function Messages() {
           )}
           {messages.map((m) => (
             <div key={m.id} className={'bubble ' + (m.from === me.id ? 'out' : '')}>
-              {m.image && <img src={m.image} alt="Attachment" />}
+              {m.image && <Attachment src={m.image} onLoad={showLatest} />}
               <p>{m.text}</p>
-              <small>
+              <div className="row message-meta">
                 {m.project && (
                   <button className="text-link" onClick={() => go('project/' + m.project)}>
-                    Project ·{' '}
+                    Project
                   </button>
                 )}
-                {relative(m.created)}
-              </small>
-              {m.from !== me.id && <SafetyActions user={user} message={m} />}
+                <small>{relative(m.created)}</small>
+                {m.from !== me.id && <SafetyActions user={user} message={m} />}
+              </div>
             </div>
           ))}
         </div>
-        {picker && <Upload value={image} onChange={attach} label="Attach photo" />}
+        {picker && <Upload value={image} onChange={attach} label="Attach photo" onBusy={setUploading} />}
         <form
-          className="row"
+          className="row composer"
           onSubmit={async (e) => {
             e.preventDefault()
+            if (uploading || sending) return
+            setSending(true)
             if (await act('send', { user: id, text: draft, image })) {
+              atEnd.current = true
+              showLatest()
               set('')
               attach('')
               pick(false)
             }
+            setSending(false)
           }}
         >
           <button
             className="icon-btn"
             type="button"
             aria-label="Attach photo"
+            aria-expanded={picker}
+            disabled={uploading || sending}
             onClick={() => {
               pick(!picker)
               attach('')
@@ -544,58 +564,74 @@ function Messages() {
           </button>
           <input
             value={draft}
+            readOnly={sending}
+            enterKeyHint="send"
+            aria-label="Message"
             onChange={(e) => set(e.target.value)}
             placeholder="Write a message…"
             required={!image}
             maxLength={3000}
           />
-          <button className="icon-btn" aria-label="Send message">
+          <button className="icon-btn" aria-label="Send message" disabled={uploading || sending}>
             <Send size={19} />
           </button>
         </form>
       </div>
     )
+}
+function Messages() {
+  const { s, me, id, go } = useApp()
+  const [q, search] = useState('')
+  const user = s.users.find((u) => u.id === id && u.id !== me.id && !u.unavailable)
   const conversations = [...new Set([...s.messages].reverse().map((m) => (m.from === me.id ? m.to : m.from)))]
+  const contacts = q
+    ? s.users.filter((u) => u.id !== me.id && `${u.name} ${u.handle}`.toLowerCase().includes(q.toLowerCase()))
+    : conversations.map((key) => s.users.find((u) => u.id === key))
+  const results = contacts.filter((u) => u && !u.unavailable)
   return (
-    <div className="narrow stack">
+    <div className={'inbox' + (user ? ' reading' : '')}>
+    <section className="chat-list stack">
       <h1>Messages</h1>
       <input
+        aria-label="Search people or start a conversation"
+        type="search"
         placeholder="Search people or start a conversation"
         value={q}
         onChange={(e) => search(e.target.value)}
       />
-      {(q
-        ? s.users
-            .filter(
-              (u) =>
-                !u.unavailable &&
-                u.id !== me.id &&
-                `${u.name} ${u.handle}`.toLowerCase().includes(q.toLowerCase()),
-            )
-            .map((u) => u.id)
-        : conversations
-      ).map((key) => {
-        const u = s.users.find((u) => u.id === key)
-        if (!u || u.unavailable) return null
+      <div className="contacts">
+      {results.map((u) => {
+        const key = u.id
         const last = s.messages.findLast((m) => m.from === key || m.to === key)
+        const unread = s.notifications.some((n) => !n.read && n.route === 'messages/' + key)
         return (
-          <button key={key} className="between chatlink" onClick={() => go('messages/' + key)}>
+          <button key={key} className="between chatlink" aria-current={id === key ? 'page' : undefined} onClick={() => go('messages/' + key)}>
             <Avatar user={u} size={46} />
             <span>
               <Name user={u} />
-              <small>{last?.text || '@' + u.handle}</small>
+              <small>{last?.text || (last?.image ? 'Photo' : '@' + u.handle)}</small>
             </span>
-            <ChevronRight size={17} />
+            {unread ? <span className="unread" aria-label="Unread" role="img" /> : <ChevronRight size={17} />}
           </button>
         )
       })}
-      {!q && !conversations.length && (
+      {q && !results.length && <Empty title="No matching people" />}
+      {!q && !results.length && (
         <Empty title="Your inbox is empty">
           <button className="btn" onClick={() => go('discover')}>
             Find artists
           </button>
         </Empty>
       )}
+      </div>
+    </section>
+    {user ? <Thread user={user} /> : (
+      <div className="inbox-start">
+        <Send size={28} />
+        <h2>Choose a conversation</h2>
+        <p className="muted">Search by name or handle to start a new one.</p>
+      </div>
+    )}
     </div>
   )
 }

@@ -702,15 +702,92 @@ main {
   background: #090909;
   align-self: start;
 }
-.detail-photo > img {
+.expand-art {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+}
+.expand-art img {
   width: 100%;
   max-height: calc(100dvh - 172px);
   object-fit: contain;
+}
+.expand-art span {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: #171717ba;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
 }
 .detail-photo > .between {
   position: absolute;
   inset: 50% 12px auto;
   transform: translateY(-50%);
+  pointer-events: none;
+}
+.detail-photo .icon-btn {
+  pointer-events: auto;
+}
+.detail-photo .edition {
+  pointer-events: none;
+}
+.modal:has(.art-stage) {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  background: #070707;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink);
+}
+.modal:has(.art-stage) > div {
+  height: 100%;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.modal:has(.art-stage) > div > header {
+  margin: 0;
+  padding: 4px 12px 4px 20px;
+  background: transparent;
+}
+.modal:has(.art-stage) h2 {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.art-stage {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.art-stage img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  object-fit: contain;
+  margin: 0;
+  border-radius: 0;
+}
+.art-stage img.magnified {
+  width: 200%;
+  height: 200%;
+}
+.art-controls {
+  padding: 6px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.art-controls .btn {
+  min-width: 102px;
 }
 .detail-photo .icon-btn,
 .upload > .icon-btn {
@@ -922,13 +999,143 @@ main {
 .collection img:first-child {
   grid-row: 1/3;
 }
+.page-messages {
+  position: fixed;
+  inset: calc(var(--top) + var(--keyboard-top)) max(var(--pad), var(--safe-right))
+    calc(var(--dock) + var(--keyboard-inset)) calc(var(--safe-left) + var(--rail) + var(--pad));
+  padding-block: 12px;
+}
+.inbox, .thread, .chat-list {
+  height: 100%;
+  min-height: 0;
+}
+.inbox {
+  margin: auto;
+  max-width: 680px;
+}
+.inbox-start, .reading .chat-list {
+  display: none;
+}
+.contacts {
+  min-height: 0;
+  overflow-y: auto;
+}
+.contacts .chatlink {
+  width: 100%;
+  padding: 14px 6px;
+}
+.contacts .chatlink[aria-current] {
+  background: var(--raised);
+  border-radius: 12px;
+  border-color: transparent;
+}
+.contacts .unread {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
 .thread {
-  height: calc(100dvh - var(--top) - 80px);
+  gap: 10px;
+}
+.thread-head {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.thread-head .byline {
+  flex: 1;
+}
+.composer {
+  gap: 6px;
+}
+.composer input {
+  border-radius: 24px;
+  background: var(--panel);
+}
+.composer button:last-child {
+  background: var(--accent);
+  color: #130b08;
+}
+.thread > .upload {
+  flex: none;
+}
+.thread > .upload label,
+.thread > .upload img {
+  height: min(22dvh, 140px);
+  min-height: 64px;
+}
+.thread .message-meta {
+  gap: 6px;
+  margin-top: 2px;
+}
+.message-meta > button.icon-btn {
+  margin: -8px -10px -8px auto;
+}
+.message-meta .text-link {
+  font-size: 12px;
+  align-self: center;
+}
+.bubble > p {
+  white-space: pre-wrap;
 }
 .messages {
   flex: 1;
   overflow: auto;
   padding-right: 8px;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+@media (min-width: 740px) and (min-height: 501px) {
+  .inbox {
+    display: grid;
+    grid-template-columns: minmax(215px, 32%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    max-width: none;
+    gap: var(--pad);
+    padding-block: 12px;
+  }
+  .inbox .chat-list {
+    display: flex;
+    border-right: 1px solid var(--line);
+    padding-right: 14px;
+  }
+  .inbox-start {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    text-align: center;
+    gap: 12px;
+  }
+  .inbox-start svg {
+    color: var(--accent);
+  }
+}
+@media (max-height: 500px) {
+  .page-messages {
+    padding-block: 4px;
+  }
+  .thread {
+    gap: 4px;
+  }
+  .thread-head {
+    padding-bottom: 0;
+  }
+}
+[data-short-keyboard] .page-messages {
+  padding-block: 0;
+}
+[data-short-keyboard] .thread {
+  gap: 0;
+  overflow-y: auto;
+}
+[data-short-keyboard] .thread-head {
+  padding-bottom: 0;
+}
+[data-short-keyboard] .thread > .upload label,
+[data-short-keyboard] .thread > .upload img {
+  height: 56px;
+  min-height: 0;
 }
 .bubble {
   max-width: 83%;
@@ -1338,8 +1545,8 @@ main {
   .detail-body {
     padding: 0;
   }
-  .detail-photo > img {
-    max-height: 56dvh;
+  .expand-art img {
+    max-height: 64dvh;
   }
   .profile-top .row {
     gap: 6px;

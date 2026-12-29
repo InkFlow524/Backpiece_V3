@@ -149,10 +149,26 @@ export function Upload({ value, onChange, label = 'Add a photo', purpose, onBusy
   )
 }
 export function Tabs({ options, value, onChange }) {
+  const selected = useRef(null)
+  useEffect(() => {
+    const button = selected.current
+    if (!button) return
+    const strip = button.parentElement
+    const reveal = () => {
+      if (strip.scrollWidth <= strip.clientWidth) return
+      const item = button.getBoundingClientRect()
+      const bounds = strip.getBoundingClientRect()
+      if (item.left < bounds.left || item.right > bounds.right)
+        strip.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2
+    }
+    const observer = new ResizeObserver(reveal)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [value])
   return (
     <div className="tabs">
       {options.map((opt) => (
-        <button key={opt} type="button" onClick={() => onChange(opt)} aria-pressed={opt === value}>
+        <button key={opt} type="button" ref={opt === value ? selected : null} onClick={() => onChange(opt)} aria-pressed={opt === value}>
           {opt}
         </button>
       ))}
