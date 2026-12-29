@@ -390,14 +390,19 @@ function Detail() {
           {[...p.comments].reverse().map((c) => {
             const author = s.users.find((u) => u.id === c.author)
             return (
-              <div key={c.id} className="row comment">
-                <Avatar user={author} size={30} />
-                <p>
-                  <button onClick={() => go('profile/' + author.id)}>
-                    <strong>{author.name}</strong>
-                  </button>{' '}
-                  {c.text} <small>{relative(c.created)}</small>
-                </p>
+              <div key={c.id} className="row comment between">
+                <div className="row">
+                  <Avatar user={author} size={30} />
+                  <p>
+                    <button onClick={() => go('profile/' + author.id)}>
+                      <strong>{author.name}</strong>
+                    </button>{' '}
+                    {c.text} <small>{relative(c.created)}</small>
+                  </p>
+                </div>
+                {c.author !== me.id && author && !author.unavailable && (
+                  <SafetyActions user={author} comment={c} />
+                )}
               </div>
             )
           })}
