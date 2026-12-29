@@ -90,11 +90,16 @@ final class PushRegistration {
         else { browser?.notifyPushChange() }
     }
 
+    /// APNs token acquisition failed (simulator, missing push entitlement, etc.).
+    /// Clears enrollment for this attempt only; the shell and web app keep running.
     func failed() {
-        guard timeout != nil else { return }
         owner = nil
         token = nil
-        finish(nil, "Could not register this device for notifications. Please try again.")
+        timeout?.cancel()
+        timeout = nil
+        if pending != nil {
+            finish(nil, "Push registration is unavailable on this build or device. Try again on a signed build.")
+        }
     }
 
     private func finish(_ result: [String: Any]?, _ error: String?) {

@@ -15,11 +15,19 @@
 		B451AD429B602AC52885D866 /* Origin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2938D56B5BCD2DEA58688C6C /* Origin.swift */; };
 		C0DFE2BC5A381852D5840C26 /* BackpieceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1809F35560E774A756E8173E /* BackpieceTests.swift */; };
 		C7577D23B6287B2D1AE1CB6F /* BrowserController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC2653B341D65C4088910D4 /* BrowserController.swift */; };
+		D393138A52D931A75157DDF9 /* BackpieceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77E205327F7DF0E469FAB40D /* BackpieceUITests.swift */; };
 		EFC1D6A7B6BC89A4F4D77937 /* FilePayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4203CB129A54B7F4760A54E4 /* FilePayload.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		51239E7355F4CFBD7157B8E6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 084E68ACD4FBA97CEDFABAC8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 050CB726E22262BCB5887BE6;
+			remoteInfo = Backpiece;
+		};
+		B69466905B9660816F351274 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 084E68ACD4FBA97CEDFABAC8 /* Project object */;
 			proxyType = 1;
@@ -39,10 +47,12 @@
 		4203CB129A54B7F4760A54E4 /* FilePayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePayload.swift; sourceTree = "<group>"; };
 		6761976A5E5CFB061A9F4ACD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6C168DA906043410BDF4A70D /* Release.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Release.entitlements; sourceTree = "<group>"; };
+		77E205327F7DF0E469FAB40D /* BackpieceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackpieceUITests.swift; sourceTree = "<group>"; };
 		7A5B7A1C1A032C0A2E30B6EE /* PushRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRegistration.swift; sourceTree = "<group>"; };
 		7EC2653B341D65C4088910D4 /* BrowserController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserController.swift; sourceTree = "<group>"; };
 		CF6602EE5470955ACDED1C18 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		CF96A38A7052A3A4D80F4F3A /* Backpiece.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Backpiece.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD087DF4D9A5974D599621BE /* BackpieceUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BackpieceUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -69,8 +79,17 @@
 			children = (
 				CF96A38A7052A3A4D80F4F3A /* Backpiece.app */,
 				40CB6764BFB20D84F0137DAA /* BackpieceTests.xctest */,
+				DD087DF4D9A5974D599621BE /* BackpieceUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		585873F1A600C7637536C26A /* BackpieceUITests */ = {
+			isa = PBXGroup;
+			children = (
+				77E205327F7DF0E469FAB40D /* BackpieceUITests.swift */,
+			);
+			path = BackpieceUITests;
 			sourceTree = "<group>";
 		};
 		593D393CFA191E1303ED80BA = {
@@ -78,6 +97,7 @@
 			children = (
 				0C0852F58A93E0CF2EB534F2 /* Backpiece */,
 				E0C33A829D66C63EE2611C11 /* BackpieceTests */,
+				585873F1A600C7637536C26A /* BackpieceUITests */,
 				54FD77E698E383206F4185FB /* Products */,
 			);
 			sourceTree = "<group>";
@@ -129,6 +149,24 @@
 			productReference = 40CB6764BFB20D84F0137DAA /* BackpieceTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		D74B1746D22F71728B3B391E /* BackpieceUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9B34A0DF5B72C2E4035FDC6C /* Build configuration list for PBXNativeTarget "BackpieceUITests" */;
+			buildPhases = (
+				2E0862AE2C66689A0BEA640D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1797598EF91CDC3F64A86B30 /* PBXTargetDependency */,
+			);
+			name = BackpieceUITests;
+			packageProductDependencies = (
+			);
+			productName = BackpieceUITests;
+			productReference = DD087DF4D9A5974D599621BE /* BackpieceUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -145,6 +183,11 @@
 					4951C08BEAB71ACC2C5E1B23 = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
+					};
+					D74B1746D22F71728B3B391E = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+						TestTargetID = 050CB726E22262BCB5887BE6;
 					};
 				};
 			};
@@ -164,6 +207,7 @@
 			targets = (
 				050CB726E22262BCB5887BE6 /* Backpiece */,
 				4951C08BEAB71ACC2C5E1B23 /* BackpieceTests */,
+				D74B1746D22F71728B3B391E /* BackpieceUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -181,6 +225,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2E0862AE2C66689A0BEA640D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D393138A52D931A75157DDF9 /* BackpieceUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		35ABF5E7B40AB3ABFD59F8C1 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -205,6 +257,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		1797598EF91CDC3F64A86B30 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 050CB726E22262BCB5887BE6 /* Backpiece */;
+			targetProxy = B69466905B9660816F351274 /* PBXContainerItemProxy */;
+		};
 		AF141BA24C0F5C3D4912AEC0 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 050CB726E22262BCB5887BE6 /* Backpiece */;
@@ -227,6 +284,40 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Backpiece.app/Backpiece";
+			};
+			name = Debug;
+		};
+		844CCEB30364A133C762ADF2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.backpiece.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Backpiece;
+			};
+			name = Release;
+		};
+		8C38704EF1727EE2C599ECB1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.backpiece.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Backpiece;
 			};
 			name = Debug;
 		};
@@ -424,6 +515,15 @@
 			buildConfigurations = (
 				D8DD686B8F870CFE1CC282AF /* Debug */,
 				A902702C170890A6B791FBF5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9B34A0DF5B72C2E4035FDC6C /* Build configuration list for PBXNativeTarget "BackpieceUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8C38704EF1727EE2C599ECB1 /* Debug */,
+				844CCEB30364A133C762ADF2 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

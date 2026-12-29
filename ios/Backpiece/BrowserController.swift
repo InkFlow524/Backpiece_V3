@@ -30,6 +30,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate {
         retry.configuration?.baseForegroundColor = .black
         retry.configuration?.buttonSize = .large
         retry.addAction(UIAction { [weak self] _ in self?.load() }, for: .touchUpInside)
+        retry.accessibilityIdentifier = "backpiece.retry"
+        message.accessibilityIdentifier = "backpiece.errorMessage"
         let stack = UIStackView(arrangedSubviews: [mark, activity, message, retry])
         stack.axis = .vertical
         stack.alignment = .center
@@ -82,6 +84,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate {
             browser.scrollView.contentInsetAdjustmentBehavior = .never
             browser.scrollView.bounces = false
             browser.isHidden = true
+            browser.accessibilityIdentifier = "backpiece.web"
             self.webView = browser
             self.view.addSubview(browser)
             browser.load(URLRequest(url: self.destination ?? origin.url))
@@ -123,7 +126,13 @@ final class BrowserController: UIViewController, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url, origin?.allows(url) == true else {
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if origin?.allows(url) != true {
+            if shouldOpenExternally(url, action: action) {
+                decisionHandler(.cancel)
+                UIApplication.shared.open(url)
+                return
+            }
             decisionHandler(.cancel)
             if !ready && action.targetFrame?.isMainFrame == true {
                 fail("This link is outside the configured Backpiece site.")
@@ -140,15 +149,26 @@ final class BrowserController: UIViewController, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        guard response.isForMainFrame, response.canShowMIMEType,
-              let http = response.response as? HTTPURLResponse, origin?.allows(http.url) == true,
-              (200...299).contains(http.statusCode),
-              ["text/html", "image/jpeg", "image/webp", "image/png"].contains(http.mimeType) else {
+        guard let http = response.response as? HTTPURLResponse, origin?.allows(http.url) == true else {
             decisionHandler(.cancel)
             if response.isForMainFrame { fail() }
             return
         }
+        if response.isForMainFrame {
+            guard response.canShowMIMEType,
+                  (200...299).contains(http.statusCode),
+                  http.mimeType?.hasPrefix("text/html") == true else {
+                decisionHandler(.cancel)
+                fail()
+                return
+            }
+        }
         decisionHandler(.allow)
+    }
+
+    private func shouldOpenExternally(_ url: URL, action: WKNavigationAction) -> Bool {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return false }
+        return action.navigationType == .linkActivated || action.targetFrame == nil
     }
 
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
