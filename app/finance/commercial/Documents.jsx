@@ -2,6 +2,8 @@
 import { useRef, useState } from 'react'
 import { Download, FileText, Plus, ReceiptText, X } from 'lucide-react'
 import { Modal, useApp } from '../../ui'
+import { exportFile, previewPDF } from '../../platform.mjs'
+import PDFPreview from '../PDFPreview'
 import { formatCents as money } from '../../../lib/finance/money.mjs'
 import { billable, documentDraft, documentSnapshot } from '../../../lib/finance/invoices.mjs'
 import { commercialReport } from '../../../lib/finance/studio.mjs'
@@ -11,29 +13,27 @@ import { day, documentPDF, sections } from './pdf.mjs'
 function DownloadPDF({ doc }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  async function download() {
+  const [preview, setPreview] = useState(null)
+  async function download(show) {
     setBusy(true)
     setError('')
     try {
       const bytes = await documentPDF(documentSnapshot(doc))
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `Backpiece-${doc.kind}-${doc.number || 'draft'}.pdf`
-      document.body.append(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 60000)
-    } catch {
-      setError('PDF could not be created. Please try again.')
+      const file = new File([bytes], `Backpiece-${doc.kind}-${doc.number || 'draft'}.pdf`, { type: 'application/pdf' })
+      if (show) await previewPDF(file, setPreview)
+      else await exportFile(file)
+    } catch (error) {
+      if (error.name !== 'AbortError') setError('PDF could not be prepared. Please try again.')
     } finally {
       setBusy(false)
     }
   }
   return <>
-    <button type="button" className="btn ghost" onClick={download} disabled={busy}>
+    <button type="button" className="btn ghost" onClick={() => download(false)} disabled={busy}>
       <Download size={16} />{busy ? 'Preparing…' : 'Download PDF'}
     </button>
+    <button type="button" className="btn ghost" onClick={() => download(true)} disabled={busy}>Preview PDF</button>
+    {preview && <PDFPreview file={preview} close={() => setPreview(null)} />}
     {error && <p className="error" role="alert">{error}</p>}
   </>
 }

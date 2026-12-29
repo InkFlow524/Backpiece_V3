@@ -75,7 +75,7 @@ export async function POST(req) {
       : await body.json()
     if (!a || typeof a.type !== 'string' || (form && !(file instanceof File)))
       throw new Problem('Invalid request.')
-    if (a.purpose && form && a.purpose !== 'receipt') throw new Problem('Invalid upload purpose.')
+    if (a.purpose && form && !['receipt', 'artwork'].includes(a.purpose)) throw new Problem('Invalid upload purpose.')
     await throttle(req, a.type === 'open' ? 'reads' : 'actions', a.type === 'open' ? 1800 : 600)
     const { state, result, cookies, revision, viewer, unchanged } = await handle(req, a, file)
     await finishStripe(result)

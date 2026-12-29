@@ -1,7 +1,8 @@
 'use client'
 import { useState } from 'react'
+import { CalendarPlus } from 'lucide-react'
 import { useApp } from '../ui'
-import { calendarFile } from '../../lib/scheduling/export.mjs'
+import { addToCalendar } from '../platform.mjs'
 
 export function useSubmission() {
   const { act } = useApp()
@@ -40,13 +41,23 @@ export const calendarProjects = (s,me) => me.role === 'studio' ? s.scheduling.pr
 export const bookable = project => ['active','accepted','requested'].includes(project.status)
 export const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
-export function download(items) {
-  const file = new Blob([calendarFile(items)],{type:'text/calendar;charset=utf-8'})
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(file)
-  link.download = 'backpiece.ics'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href),1000)
+export function AddToCalendar({ item }) {
+  const { toast } = useApp()
+  const [busy, setBusy] = useState(false)
+  async function add() {
+    setBusy(true)
+    try {
+      await addToCalendar(item)
+    } catch (error) {
+      if (error.name !== 'AbortError') toast('Could not open Calendar. Try Export .ics in Schedule.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <button type="button" className="btn small ghost" onClick={add} disabled={busy}
+    title="One-time calendar entry. Changes will not sync.">
+    <CalendarPlus size={14} /> Add to Calendar
+  </button>
 }
 
 export function Segments({options,value,change,label}) {

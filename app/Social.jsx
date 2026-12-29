@@ -55,6 +55,7 @@ function Publish() {
       <form onSubmit={submit} className="editor">
         <div className="editor-photo">
           <Upload
+            purpose="artwork"
             label={image ? 'Change image' : 'Upload artwork'}
             value={image}
             onChange={set}

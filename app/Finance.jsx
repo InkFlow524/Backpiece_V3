@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Download, FileText, Table2 } from 'lucide-react'
 import { Modal, useApp } from './ui'
+import { exportFile, previewPDF } from './platform.mjs'
+import PDFPreview from './finance/PDFPreview'
 import { Documents, Expenses, Studio } from './finance/commercial'
 import { Overview } from './finance/metrics'
 import { Transactions } from './finance/transactions'
@@ -67,6 +69,7 @@ function Reports({ range, reserve, close, initialReport }) {
   const [selected, select] = useState(initialReport)
   const [busy, setBusy] = useState('')
   const [status, setStatus] = useState('')
+  const [preview, setPreview] = useState(null)
   const reports = useMemo(() => buildReports(s, me, range, reserve), [s, me, range, reserve])
   const report = reports.find((r) => r.id === selected)
   async function download(type) {
@@ -74,19 +77,18 @@ function Reports({ range, reserve, close, initialReport }) {
     setBusy(type)
     setStatus('')
     try {
-      const pdf = type === 'pdf'
+      const pdf = type !== 'csv'
       const data = pdf ? await reportPDF(report) : reportCSV(report)
-      const file = new Blob([data], { type: pdf ? 'application/pdf' : 'text/csv;charset=utf-8' })
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(file)
-      link.download = `backpiece-${report.id}-${dateInput(range.from)}-${lastDay(range)}.${type}`
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+      const name = `backpiece-${report.id}-${dateInput(range.from)}-${lastDay(range)}.${pdf ? 'pdf' : 'csv'}`
+      const file = new File([data], name, { type: pdf ? 'application/pdf' : 'text/csv;charset=utf-8' })
+      if (type === 'preview') {
+        await previewPDF(file, setPreview)
+        return
+      }
+      await exportFile(file)
       setStatus(`Prepared ${report.title} · ${type.toUpperCase()}`)
-    } catch {
-      setStatus('Could not generate this file. Try a smaller date range or another format.')
+    } catch (error) {
+      if (error.name !== 'AbortError') setStatus('Could not prepare this file. Try a smaller date range or another format.')
     } finally {
       setBusy('')
     }
@@ -104,6 +106,10 @@ function Reports({ range, reserve, close, initialReport }) {
           {type === 'pdf' ? <FileText size={17}/> : <Table2 size={17}/>}
           {busy === type ? 'Preparing…' : type.toUpperCase()}
         </button>)}</div>
+      <button className="btn ghost" disabled={!!busy} onClick={() => download('preview')}>
+        {busy === 'preview' ? 'Preparing…' : 'Preview PDF'}
+      </button>
+      {preview && <PDFPreview file={preview} close={() => setPreview(null)} />}
       <small>PDFs include the CSV as an attachment. Keep downloaded financial records private.</small>
       {status && <p role="status">{status}</p>}
     </div>

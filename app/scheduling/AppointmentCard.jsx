@@ -2,7 +2,7 @@
 import { CalendarPlus, Check, Clock3, ExternalLink, MapPin, X } from 'lucide-react'
 import { googleCalendar } from '../../lib/scheduling/export.mjs'
 import { useApp, Avatar } from '../ui'
-import { duration, person, useSubmission } from './shared'
+import { AddToCalendar, duration, person, useSubmission } from './shared'
 import { localTime } from '../../lib/scheduling/time.mjs'
 
 const statusLabel = {
@@ -73,6 +73,7 @@ export default function AppointmentCard({ item, project, zone, onBook }) {
       </div>
       {live && (
         <div className="row sc-actions wrap">
+          {item.status === 'scheduled' && <AddToCalendar item={item} />}
           {item.status === 'scheduled' && (
             <a className="btn small ghost" href={googleCalendar(item)} target="_blank" rel="noreferrer" title="Opens Google Calendar to add this visit manually. Backpiece does not sync calendars.">
               <ExternalLink size={14} /> Google
