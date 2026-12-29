@@ -7,6 +7,25 @@
 .cm h3 {
   margin: 3px 0 0;
 }
+.cm :is(.btn, .icon-btn, .check, summary) {
+  min-height: 44px;
+}
+.cm .icon-btn {
+  min-width: 44px;
+}
+.cm :is(input, select, textarea) {
+  font-size: 16px;
+  scroll-margin-block: 24px;
+}
+.cm .upload:focus-within,
+.cm summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cm input[type='date'] {
+  min-height: 48px;
+  max-width: 100%;
+}
 .cm-heading {
   gap: 14px;
 }
@@ -46,6 +65,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  align-items: end;
 }
 .cm-item {
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
@@ -57,6 +77,9 @@
 }
 .cm .cm-select {
   width: min(100%, 220px);
+}
+.cm .cm-expense-date {
+  grid-template-columns: minmax(0, 1fr) minmax(185px, 1fr);
 }
 .cm-status {
   color: var(--muted);
@@ -173,5 +196,26 @@
   }
   .cm .cm-pair input {
     padding-inline: 7px;
+  }
+  .cm .cm-expense-date {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cm .cm-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  .cm .cm-item > :first-child {
+    grid-column: 1 / -1;
+  }
+  .cm .cm-heading .row {
+    width: 100%;
+  }
+  .cm .cm-heading .btn {
+    flex: auto;
+    padding-inline: 10px;
+  }
+  .cm .cm-line > :last-child {
+    max-width: 44cqi;
   }
 }

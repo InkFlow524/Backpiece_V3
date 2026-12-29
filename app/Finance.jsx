@@ -47,7 +47,7 @@ function PeriodPicker({ range, onChange }) {
     {!current && range.period !== 'custom' && <button className="text-link fin-reset" onClick={() => choose(range.period)}>Back to this {range.period}</button>}
     {!custom && error && <p role="alert" className="error">{error}</p>}
     {custom && <Modal title="Custom range" onClose={() => { edit(false); setError('') }}>
-      <form className="stack" onSubmit={(event) => {
+      <form className="stack fin-custom" onSubmit={(event) => {
         event.preventDefault()
         const { start, end } = Object.fromEntries(new FormData(event.currentTarget))
         apply(() => reportRange('custom', start, end))
@@ -62,9 +62,9 @@ function PeriodPicker({ range, onChange }) {
   </>
 }
 
-function Reports({ range, reserve, close }) {
+function Reports({ range, reserve, close, initialReport }) {
   const { s, me } = useApp()
-  const [selected, select] = useState('profit-loss')
+  const [selected, select] = useState(initialReport)
   const [busy, setBusy] = useState('')
   const [status, setStatus] = useState('')
   const reports = useMemo(() => buildReports(s, me, range, reserve), [s, me, range, reserve])
@@ -117,28 +117,39 @@ function Workspace() {
   const [tab, setTab] = useState(Object.hasOwn(tabs, id) ? id : 'overview')
   const [range, setRange] = useState(() => reportRange('month'))
   const [reserve, setReserve] = useState(null)
-  const [reports, showReports] = useState(id === 'reports')
+  const [reports, showReports] = useState(id === 'reports' ? 'profit-loss' : '')
+  const [expenseDate, setExpenseDate] = useState('')
   const filters = useMemo(() => ({ from: range.from, to: range.to }), [range])
   const data = useMemo(() => snapshot(s, me, filters), [s, me, filters])
   const previous = useMemo(() => snapshot(s, me, range.previous).totals, [s, me, range])
   const rows = useMemo(() => journal(s, me, data), [s, me, data])
   return <div className="fin-workspace">
-    <header className="between">
+    <header className="between wrap">
       <h1>Finance</h1>
-      <button className="btn primary" onClick={() => showReports(true)}><Download size={17}/> Reports</button>
+      <div className="row wrap fin-exports">
+        <button className="btn ghost" onClick={() => showReports('accountant')}><Table2 size={17}/> Accountant export</button>
+        <button className="btn primary" onClick={() => showReports('profit-loss')}><Download size={17}/> Reports</button>
+      </div>
     </header>
     <nav className="tabs" aria-label="Finance">
       {Object.entries(tabs).map(([key, label]) => <button key={key} aria-pressed={tab === key}
         onClick={(e) => { setTab(key); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}>{label}</button>)}
     </nav>
-    <PeriodPicker range={range} onChange={setRange}/>
+    <PeriodPicker range={range} onChange={next => { setExpenseDate(''); setRange(next) }}/>
     {tab === 'overview' && <Overview {...{ data, previous, range, rows, reserve, setReserve }}/>}
     {tab === 'transactions' && <Transactions rows={rows}/>}
-    {tab === 'expenses' && <Expenses filters={filters}/>}
+    {tab === 'expenses' && <>
+      {expenseDate && (expenseDate < dateInput(range.from) || expenseDate > lastDay(range)) &&
+        <div className="between wrap" role="status">
+          <span>Saved outside this period.</span>
+          <button className="btn ghost" onClick={() => setRange(reportRange('custom', expenseDate, expenseDate))}>View {expenseDate}</button>
+        </div>}
+      <Expenses filters={filters} onSaved={setExpenseDate}/>
+    </>}
     {tab === 'invoices' && <Documents filters={filters}/>}
     {tab === 'studio' && <Studio filters={filters}/>}
     <small className="fin-foot">USD · Mountain Time{me.role === 'studio' && ' · Only shared studio totals and your own expenses'}</small>
-    {reports && <Reports range={range} reserve={reserve} close={() => showReports(false)}/>}
+    {reports && <Reports range={range} reserve={reserve} initialReport={reports} close={() => showReports('')}/>}
   </div>
 }
 

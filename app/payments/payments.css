@@ -4,10 +4,43 @@
 }
 .bp-payments,
 .bp-detail,
-.bp-checkout {
+.bp-checkout,
+.pj-form:has(.pj-checkout) {
   min-width: 0;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+:is(.bp-payments, .bp-detail, .bp-checkout, .pj-form:has(.pj-checkout)) :is(.btn, .check, .pj-check),
+.bp-choices button {
+  min-height: 44px;
+}
+:is(.bp-detail, .bp-checkout, .pj-form:has(.pj-checkout)) :is(input, select, textarea) {
+  font-size: 16px;
+  scroll-margin-block: 24px;
+}
+.pj-form:has(.pj-checkout) .pj-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.pj-form:has(.pj-checkout) input[readonly] {
+  color: var(--muted);
+}
+.pj-form:has(.pj-checkout) .upload:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pj-form .pj-checkout .between > :last-child {
+  text-align: right;
+  flex: none;
+}
+.pj-form:has(.pj-checkout) input[type='datetime-local'] {
+  max-width: 100%;
+  min-height: 48px;
+}
+.bp-checkout .check input,
+.pj-form:has(.pj-checkout) .pj-check input {
+  flex-shrink: 0;
 }
 .bp-mode {
   display: inline-flex;
@@ -96,6 +129,9 @@
   outline: 2px solid var(--accent);
 }
 @media (max-width: 540px) {
+  .pj-form:has(.pj-checkout) .pj-pair input {
+    padding-inline: 8px;
+  }
   .bp-history summary {
     grid-template-columns: 1fr auto auto;
     gap: 8px;

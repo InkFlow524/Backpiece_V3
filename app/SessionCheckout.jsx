@@ -9,7 +9,7 @@ const dollars = (cents) => (cents / 100).toFixed(2)
 const cents = (value) => (value ? toCents(value) : 0)
 const time = (minutes) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 
-function Amount({ label, value, onChange, max, placeholder }) {
+function Amount({ label, value, onChange, max, placeholder, required = false }) {
   return (
     <label>
       {label} ($)
@@ -17,7 +17,8 @@ function Amount({ label, value, onChange, max, placeholder }) {
         type="number"
         inputMode="decimal"
         step="0.01"
-        min="0"
+        min={required ? '0.01' : '0'}
+        required={required}
         max={max == null ? 1000000 : dollars(max)}
         value={value}
         placeholder={placeholder || '0.00'}
@@ -80,7 +81,7 @@ export default function SessionCheckout({ project, item, type }) {
   const [payment, setPayment] = useState('')
   const [tip, setTip] = useState('')
   const totals = projectFinance(project)
-  const cap = Math.min(Number(minutes), project.balance)
+  const cap = Math.max(0, Math.min(Number(minutes), project.balance))
   const used = draw ?? cap
   const fields = {
     minutes: Number(minutes),
@@ -112,6 +113,8 @@ export default function SessionCheckout({ project, item, type }) {
   } catch (e) {
     error = e.message
   }
+  const fullPayment = estimate && Math.min(due, estimate.dueCents + estimate.paymentCents)
+  const collect = type === 'collect'
   return (
     <>
       {item && (
@@ -159,6 +162,7 @@ export default function SessionCheckout({ project, item, type }) {
                 inputMode="numeric"
                 name="used"
                 value={used}
+                readOnly={!project.balance}
                 min="0"
                 max={cap}
                 onChange={(e) => setDraw(e.target.value)}
@@ -177,15 +181,15 @@ export default function SessionCheckout({ project, item, type }) {
               </label>
               <label>
                 Next duration (minutes)
-                <input type="number" name="nextMinutes" min="15" max="720" defaultValue={120} required />
+                <input type="number" name="nextMinutes" inputMode="numeric" min="15" max="720" defaultValue={120} required />
               </label>
             </>
           )}
         </>
       )}
-      <div className="pj-pair">
-        {session && !finish && (
-          <>
+      {session && !finish && (
+        <>
+          <div className="pj-pair">
             <Amount
               label="Session price"
               value={charge}
@@ -199,23 +203,27 @@ export default function SessionCheckout({ project, item, type }) {
               max={totals.depositCents}
               placeholder={estimate ? dollars(estimate.depositAppliedCents) : 'Auto'}
             />
-          </>
-        )}
-        <Amount
+          </div>
+          <small>Leave blank for automatic amounts. Deposit held: {formatCents(totals.depositCents)}.</small>
+        </>
+      )}
+      <div className={depositOnly || !due ? 'stack' : 'pj-pair'}>
+        {due > 0 && <Amount
           label={depositOnly ? 'Deposit received' : 'Payment received'}
           value={payment}
           onChange={setPayment}
           max={due}
-        />
-        {!depositOnly && <Amount label="Tip received" value={tip} onChange={setTip} />}
+          required={collect && !fields.tipCents}
+        />}
+        {!depositOnly && <Amount label="Tip received" value={tip} onChange={setTip} required={collect && !due} />}
       </div>
-      {estimate?.dueCents > 0 && (
+      {!error && fullPayment > estimate.paymentCents && (
         <button
           type="button"
-          className="text-link"
-          onClick={() => setPayment(dollars(Math.min(due, estimate.dueCents + estimate.paymentCents)))}
+          className="btn ghost"
+          onClick={() => setPayment(dollars(fullPayment))}
         >
-          Apply full payment · {formatCents(Math.min(due, estimate.dueCents + estimate.paymentCents))}
+          Apply full payment · {formatCents(fullPayment)}
         </button>
       )}
       {(fields.paymentCents > 0 || fields.tipCents > 0) && <PaymentMethod />}
@@ -268,9 +276,16 @@ export default function SessionCheckout({ project, item, type }) {
                 <b>{formatCents(due - estimate.paymentCents)}</b>
               </div>
             )}
-            {estimate.tipCents > 0 && (
-              <small>Tip: {formatCents(estimate.tipCents)} · separate from service</small>
-            )}
+            {estimate.tipCents > 0 && <>
+              <div className="between">
+                <span>Tip · separate from service</span>
+                <span>{formatCents(estimate.tipCents)}</span>
+              </div>
+              <div className="between">
+                <b>Total received now</b>
+                <b>{formatCents(estimate.paymentCents + estimate.tipCents)}</b>
+              </div>
+            </>}
             {session && <Commission project={project} estimate={estimate} />}
           </>
         )}

@@ -8,28 +8,26 @@ import { commercialReport } from '../../../lib/finance/studio.mjs'
 import { Amount, cents, Description, Save, useAction } from './controls'
 import { day } from './pdf.mjs'
 
-function Add({ category, project, close }) {
+function Add({ category, project, close, saved }) {
   const { s, me } = useApp()
   const [receipt, setReceipt] = useState('')
+  const [uploading, setUploading] = useState(false)
   const state = useAction()
   function submit(event) {
     event.preventDefault()
-    if (event.currentTarget.querySelector('input[type=file]:disabled')) {
-      state.setError('Wait for the receipt to finish uploading.')
-      return
-    }
+    if (uploading) return
     const data = Object.fromEntries(new FormData(event.currentTarget))
     state.submit('expense', () => ({
       vendor: data.vendor, category: data.category, amountCents: cents(data.amount), date: data.date,
       cadence: data.cadence, project: data.project, note: data.note, receipt,
-    }), close)
+    }), () => saved(data))
   }
   return <Modal title="New expense" onClose={close}>
     <form className="stack cm" onSubmit={submit}>
-      <label>Vendor<input required name="vendor" maxLength={100} placeholder="Supplier or business" /></label>
-      <div className="cm-pair">
+      <label>Vendor<input required name="vendor" autoCapitalize="words" maxLength={100} placeholder="Supplier or business" /></label>
+      <div className="cm-pair cm-expense-date">
         <Amount label="Amount ($)" name="amount" min=".01" max="1000000" required />
-        <label>Date<input name="date" type="date" min="2000-01-01" max={today()} defaultValue={today()} required /></label>
+        <label>Date (MT)<input name="date" type="date" min="2000-01-01" max={today()} defaultValue={today()} required /></label>
       </div>
       <label>Category
         <select name="category" defaultValue={category || ''} required>
@@ -51,9 +49,9 @@ function Add({ category, project, close }) {
         </select>
       </label>}
       <label>Note<input name="note" maxLength={500} placeholder="Optional details" /></label>
-      <Upload purpose="receipt" label="Attach receipt photo" value={receipt} onChange={setReceipt} />
+      <Upload purpose="receipt" label="Attach receipt photo" value={receipt} onChange={setReceipt} onBusy={setUploading} />
       <small className="row"><LockKeyhole size={15} />Private to your account. Log only costs not already deducted.</small>
-      <Save state={state}>Save expense</Save>
+      <Save state={state} disabled={uploading}>{uploading ? 'Uploading receipt…' : 'Save expense'}</Save>
     </form>
   </Modal>
 }
@@ -108,7 +106,11 @@ export function Expenses(props) {
         <span className="row">{e.receipt && <Paperclip aria-label="Receipt" size={14} />}
           {e.cadence !== 'once' && <Repeat2 aria-label={e.cadence} size={15} />}{money(e.amountCents)}</span>
       </button>)}</div> : <p className="cm-empty">No expenses in this selection.</p>}
-    {dialog === 'add' && <Add category={category} project={filters.project} close={close} />}
+    {dialog === 'add' && <Add category={category} project={filters.project} close={close} saved={data => {
+      if (category && data.category !== category) setCategory(data.category)
+      props.onSaved?.(data.date)
+      close()
+    }} />}
     {dialog === 'category' && <Modal title="New category" onClose={close}>
       <form className="cm stack" onSubmit={event => {
         event.preventDefault()
