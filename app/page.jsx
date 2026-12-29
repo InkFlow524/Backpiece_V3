@@ -27,6 +27,7 @@ import {
   SquarePen,
 } from 'lucide-react'
 import { AppContext, Avatar, Modal, Tabs, useApp } from './ui'
+import useSessionRefresh from './useSessionRefresh'
 import dynamic from 'next/dynamic'
 import Wordmark from './Wordmark'
 import Privacy, { InviteField } from './Privacy'
@@ -424,15 +425,15 @@ function Shell() {
   )
 }
 export default function Page() {
-  const [s, set] = useState(null),
-    [route, setRoute] = useState('feed'),
+  const [route, setRoute] = useState('feed'),
     [notice, show] = useState(''),
-    [modal, open] = useState(''),
-    [error, setError] = useState('')
-  const timer = useRef(),
-    serial = useRef(0),
-    active = useRef(false),
-    retry = useRef(null)
+    [modal, open] = useState('')
+  const timer = useRef()
+  const { s, viewer, act, error } = useSessionRefresh(toast, () => {
+    show('')
+    setRoute('feed')
+    go('feed')
+  })
   const [page, rawId = ''] = route.split('/')
   let id = rawId
   try {
@@ -456,54 +457,6 @@ export default function Page() {
     show(text)
     timer.current = setTimeout(() => show(''), 3600)
   }
-  async function act(type, fields = {}, onError = toast) {
-    const reading = type === 'open'
-    if (reading && active.current) return
-    if (!reading && active.current) {
-      onError('Please wait for your last change to save.')
-      return null
-    }
-    const request = ++serial.current
-    if (!reading) active.current = true
-    try {
-      const payload = { ...fields, type, actor: me?.id }
-      // Reuse the same ID when retrying an ambiguous response, not for a new sale.
-      // Keep this in memory only and exclude credentials and files.
-      if (/^(project|finance|schedule|stripe)\./.test(type) && !payload.requestId) {
-        const fingerprint = JSON.stringify(payload)
-        if (retry.current?.fingerprint !== fingerprint)
-          retry.current = { fingerprint, requestId: crypto.randomUUID() }
-        payload.requestId = retry.current.requestId
-      }
-      const response = await fetch('/api', {
-        method: 'POST',
-        headers: {
-          'X-Backpiece': '1',
-          ...(type === 'upload' ? {} : { 'Content-Type': 'application/json' }),
-        },
-        body: type === 'upload' ? fields : JSON.stringify(payload),
-      })
-      const data = await response.json()
-      if (!reading && response.status < 500) retry.current = null
-      if (!response.ok) throw Error(data.error || 'Could not load Backpiece.')
-      if (request === serial.current) {
-        set(data.state)
-        setError('')
-      }
-      if (data.result.message) toast(data.result.message)
-      if (['login', 'register', 'demo'].includes(type))
-        return {
-          ...data.result,
-          role: data.state.users.find((u) => u.id === data.state.me)?.role,
-        }
-      return data.result
-    } catch (e) {
-      onError(e.message || 'Check your connection and try again.')
-      return null
-    } finally {
-      if (!reading) active.current = false
-    }
-  }
   useEffect(() => {
     function navigate() {
       const route = location.hash.slice(1)
@@ -512,18 +465,10 @@ export default function Page() {
       window.scrollTo(0, 0)
     }
     navigate()
-    if (!serial.current) act('open', {}, setError)
-    const refresh = () => {
-      if (!document.hidden) act('open', {}, () => {})
-    }
-    const interval = setInterval(refresh, 16000)
     window.addEventListener('hashchange', navigate)
-    window.addEventListener('focus', refresh)
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
     return () => {
-      clearInterval(interval)
       window.removeEventListener('hashchange', navigate)
-      window.removeEventListener('focus', refresh)
     }
   }, [])
   if (!s)
@@ -543,7 +488,7 @@ export default function Page() {
       </div>
     )
   return (
-    <AppContext.Provider value={{ s, me, page, id, go, act, toast, modal, open }}>
+    <AppContext.Provider key={viewer} value={{ s, me, page, id, go, act, toast, modal, open }}>
       <Shell />
       {notice && (
         <div

@@ -77,9 +77,12 @@ export async function POST(req) {
       throw new Problem('Invalid request.')
     if (a.purpose && form && a.purpose !== 'receipt') throw new Problem('Invalid upload purpose.')
     await throttle(req, a.type === 'open' ? 'reads' : 'actions', a.type === 'open' ? 1800 : 600)
-    const { state, result, cookies } = await handle(req, a, file)
+    const { state, result, cookies, revision, viewer, unchanged } = await handle(req, a, file)
     await finishStripe(result)
-    const res = NextResponse.json({ state, result }, { headers: { 'Cache-Control': 'private, no-store' } })
+    const res = NextResponse.json(
+      unchanged ? { unchanged, revision } : { state, result, viewer, revision },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    )
     for (const [key, value] of Object.entries(cookies))
       res.cookies.set(key, value, {
         path: '/',
