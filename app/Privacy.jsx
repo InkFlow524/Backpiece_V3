@@ -3,8 +3,33 @@ import { useEffect, useState } from 'react'
 import { Shield, ShieldCheck, Ellipsis, LockKeyhole, ChevronRight, EyeOff } from 'lucide-react'
 import { Modal, useApp, Avatar } from './ui'
 import Wordmark from './Wordmark'
+import { InfoContent, infoTitles } from './BetaInfo'
 import { createOwnerCommitment } from '../lib/privacy/owner-commitment.mjs'
 import './privacy.css'
+
+export function InfoLinks() {
+  const [topic, setTopic] = useState('')
+  // Keep forms, credentials and the current route in place in the web view.
+  function show(event, key) {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    setTopic(key)
+  }
+  return (
+    <div className="row wrap" onCancel={(event) => event.stopPropagation()}>
+      {Object.entries(infoTitles).map(([key, label]) => (
+        <a key={key} className="text-link" style={{ minHeight: 44 }} href={`/${key}`} rel="noreferrer"
+          aria-haspopup="dialog" onClick={(event) => show(event, key)}>{label}</a>
+      ))}
+      {topic && (
+        <Modal title={infoTitles[topic]} onClose={() => setTopic('')}>
+          <InfoContent topic={topic} />
+          <button type="button" className="btn" style={{ marginTop: 20 }} onClick={() => setTopic('')}>Go back</button>
+        </Modal>
+      )}
+    </div>
+  )
+}
 
 export function InviteField() {
   return (
@@ -189,6 +214,7 @@ function Recovery() {
     <div className="bp-privacy stack bp-recovery">
       <Wordmark variant="auth" />
       <h1>Recover your account</h1>
+      <InfoLinks />
       {!s.demo || done ? (
         <Panel title={done ? 'Password reset' : 'You’re signed in'}>
           <p>{done ? 'Other sessions and recovery keys have been revoked.' : 'You can change your password in Account, or sign out before using a recovery code.'}</p>
@@ -394,6 +420,7 @@ export default function Privacy() {
   return (
     <div className="bp-privacy stack">
       <div className="row"><Shield size={26} /><h1>Privacy & safety</h1></div>
+      <InfoLinks />
       {s.demo && <small className="row"><LockKeyhole size={16} />Private demo · Use the studio role to practice moderation.</small>}
       {s.privacy.hidden && <p className="row"><EyeOff size={17} />Your profile is hidden {s.privacy.deletion ? 'pending deletion review.' : 'by moderation.'}</p>}
       <nav aria-label="Privacy sections" className="bp-privacy-nav">
