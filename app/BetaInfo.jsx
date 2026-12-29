@@ -32,7 +32,7 @@ function PrivacyNotice() {
       </section>
       <section>
         <h2>Services and exports</h2>
-        <p>The hosting and database services process these records. Backpiece stores reminder settings, time zones and notification activity. If enabled, delivery can use Resend for email, Twilio for approved phone numbers and browser push services for device subscriptions. Notification previews don’t send messages.</p>
+        <p>The hosting and database services process these records. Backpiece stores reminder settings, time zones and notification activity on the server when you use the app. If the operator enables live delivery, email may go through Resend, SMS through Twilio for approved numbers, and web push through standard browser push endpoints (which may include Apple’s web push hostname). In the native iOS app, Apple Push Notification device tokens are issued only after you consent in the system UI; the shell keeps a local account binding and passes the token to the web layer — nothing is sent to our server unless the hosted app records it. Notification previews don’t send messages.</p>
         <p>Optional integrations include Stripe for test transaction references and amounts, and OpenAI for selected assistant keywords and report context. Test checkout does not charge a card. Calendar links and files you choose to share can disclose information to their recipients. Apple processes TestFlight activity, crash reports and feedback and shares beta information with the developer.</p>
       </section>
       <section>
