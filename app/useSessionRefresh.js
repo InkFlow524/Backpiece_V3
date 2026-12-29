@@ -55,11 +55,8 @@ export default function useSessionRefresh(toast, resetPage) {
       const priorViewer = sync.viewer
       if (priorViewer && data.viewer && priorViewer !== data.viewer) {
         sync.retry = null
-        if (reading) {
-          resetPage()
-          return null
-        }
-        sync.channel?.postMessage('session')
+        resetPage()
+        if (!reading) sync.channel?.postMessage('session')
       }
       sync.viewer = data.viewer
       setSnapshot({ state: data.state, viewer: data.viewer })

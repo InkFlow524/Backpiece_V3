@@ -376,7 +376,7 @@ function Header() {
         <div className="bar-actions row">
           {s.demo && (
             <button className="demo-pill row mobile" onClick={() => open('account')}>
-              Demo · {roles[me.role]}
+              Demo
               <ChevronDown size={13} />
             </button>
           )}

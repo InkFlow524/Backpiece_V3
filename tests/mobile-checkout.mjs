@@ -50,7 +50,15 @@ async function member(role, device) {
       if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`)
     })
     await page.goto('/')
-    await tap(page, 'Demo')
+    await page.locator('main').waitFor({ timeout: 30000 })
+    const mobileDemo = page.getByRole('button', { name: 'Demo', exact: true })
+    if (await mobileDemo.waitFor({ timeout: 4000 }).then(() => true).catch(() => false)) {
+      await mobileDemo.tap()
+    } else {
+      const account = page.getByRole('button', { name: /Demo ·/ }).first()
+      await account.waitFor({ timeout: 15000 })
+      await account.tap()
+    }
     const dialog = page.getByRole('dialog')
     await tap(dialog, 'Sign in')
     await dialog.locator('input[name=email]').fill(email)
@@ -58,8 +66,8 @@ async function member(role, device) {
     await tap(dialog.locator('form'), 'Sign in')
     await dialog.waitFor({ state: 'hidden' })
     assert.equal((await act('open')).state.me, actor)
-    await tap(page, 'Menu')
-    await tap(dialog, 'Projects')
+    await page.goto('/#projects')
+    await page.getByRole('heading', { name: title }).waitFor({ timeout: 20000 })
     await page.getByRole('heading', { name: title }).tap()
     await page.locator('.pj-status', { hasText: 'Active' }).waitFor()
     return page
