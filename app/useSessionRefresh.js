@@ -1,25 +1,35 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { isBundledClient, resolveApiUrl } from '../lib/client-api.mjs'
 import {
+  browserStorage,
+  clearScope,
+} from '../lib/financial-pending.mjs'
+import {
+  clearAllFinancialPending,
   clearMobileSession,
-  loadFinancialRetry,
-  mobileAuthHeaders,
-  saveFinancialRetry,
+  listPending,
+  persistUncertain,
+  releaseFinancialScope,
+  resolveFinancialRequestId,
+  retainOnlyAccount,
   storeMobileSession,
+  mobileAuthHeaders,
 } from './mobile-auth.js'
 
-// One request lane for the existing API. Reads are disposable; writes are
-// never cancelled or replayed. Keep all viewer data and retry IDs in memory.
+const FINANCIAL = /^(project|finance|schedule|stripe|commercial)\./
+
 export default function useSessionRefresh(toast, resetPage) {
   const [snapshot, setSnapshot] = useState(null)
   const [error, setError] = useState('')
-  const lane = useRef({ serial: 0, retry: loadFinancialRetry() })
+  const [recovery, setRecovery] = useState(null)
+  const lane = useRef({ serial: 0 })
+  const reconciled = useRef('')
   const viewer = snapshot?.viewer
 
   async function act(type, fields = {}, onError = toast) {
     const sync = lane.current
     const reading = type === 'open'
-    if (!reading && viewer !== sync.viewer) return null // work from an unmounted account
+    if (!reading && viewer !== sync.viewer) return null
     if (sync.writing) {
       if (reading) sync.pending = true
       else onError('Please wait for your last change to save.')
@@ -31,17 +41,20 @@ export default function useSessionRefresh(toast, resetPage) {
     const timeout = reading ? setTimeout(() => controller.abort(), 15000) : null
     sync.read = controller
     sync.writing = !reading
+    const actor = snapshot?.state?.me
+    let scopeType = type
+    let scopeFields = fields
+    let requestId
+    let financialWrite = false
     try {
-      const payload = { ...fields, type, actor: snapshot?.state.me }
-      // Reuse the same ID when retrying an ambiguous response, not for a new sale.
-      // Keep this in memory only and exclude credentials and files.
-      if (/^(project|finance|schedule|stripe)\./.test(type) && !payload.requestId) {
-        const fingerprint = JSON.stringify(payload)
-        if (sync.retry?.fingerprint !== fingerprint) {
-          sync.retry = { fingerprint, requestId: crypto.randomUUID() }
-          saveFinancialRetry(sync.retry)
-        }
-        payload.requestId = sync.retry.requestId
+      const payload = { ...fields, type, actor }
+      if (FINANCIAL.test(type) && !reading && actor && sync.viewer) {
+        requestId = resolveFinancialRequestId(sync.viewer, actor, type, fields)
+        payload.requestId = requestId
+        scopeType = type
+        scopeFields = fields
+        financialWrite = true
+        sync.retry = { requestId, type, fields }
       }
       const response = await fetch(resolveApiUrl('/api'), {
         method: 'POST',
@@ -56,11 +69,29 @@ export default function useSessionRefresh(toast, resetPage) {
         },
         body: type === 'upload' ? fields : JSON.stringify(payload),
       })
-      const data = await response.json()
+      let data
+      try {
+        data = await response.json()
+      } catch {
+        data = {}
+      }
       if (request !== sync.serial) return null
-      if (!reading && response.status < 500) {
-        sync.retry = null
-        saveFinancialRetry(null)
+      if (financialWrite && sync.viewer && actor) {
+        if (response.ok) {
+          releaseFinancialScope(sync.viewer, actor, scopeType, scopeFields)
+          sync.retry = null
+        } else if (response.status >= 500 || response.status === 0) {
+          persistUncertain(sync.viewer, actor, scopeType, scopeFields, requestId)
+        } else if (
+          response.status === 409 &&
+          typeof data.error === 'string' &&
+          /already processed/i.test(data.error)
+        ) {
+          releaseFinancialScope(sync.viewer, actor, scopeType, scopeFields)
+          sync.retry = null
+        } else if (response.status === 429) {
+          persistUncertain(sync.viewer, actor, scopeType, scopeFields, requestId)
+        }
       }
       if (!response.ok) {
         if (!reading && [401, 409].includes(response.status)) sync.pending = true
@@ -69,6 +100,7 @@ export default function useSessionRefresh(toast, resetPage) {
       sync.revision = data.revision
       if (data.unchanged) return
       const priorViewer = sync.viewer
+      const priorActor = snapshot?.state?.me
       if (priorViewer && data.viewer && priorViewer !== data.viewer) {
         sync.retry = null
         resetPage()
@@ -79,12 +111,16 @@ export default function useSessionRefresh(toast, resetPage) {
         if (data.mobileSession) await storeMobileSession(data.mobileSession)
         if (data.mobileRevoke) await clearMobileSession()
       }
+      if (data.viewer && data.state?.me) retainOnlyAccount(browserStorage(), data.viewer, data.state.me)
+      if (data.state?.me && priorActor && priorActor !== data.state.me) sync.retry = null
       setSnapshot({ state: data.state, viewer: data.viewer })
       setError('')
       if (!reading && priorViewer !== data.viewer) sync.channel?.postMessage('session')
-      if (data.result.message) toast(data.result.message)
+      if (data.result?.message) toast(data.result.message)
       return data.result
     } catch (e) {
+      if (financialWrite && sync.viewer && actor && request === sync.serial)
+        persistUncertain(sync.viewer, actor, scopeType, scopeFields, requestId)
       if (request === sync.serial) onError(e.message || 'Check your connection and try again.')
       return null
     } finally {
@@ -100,6 +136,38 @@ export default function useSessionRefresh(toast, resetPage) {
     }
   }
 
+  const reconcilePending = useEffectEvent(async (sessionViewer, me) => {
+    if (!sessionViewer || !me) return
+    const store = browserStorage()
+    retainOnlyAccount(store, sessionViewer, me)
+    const pending = listPending(store, sessionViewer, me)
+    if (!pending.length) {
+      setRecovery(null)
+      return
+    }
+    const outcomes = []
+    for (const item of pending) {
+      const result = await act('client.operationStatus', { requestId: item.requestId, actor: me })
+      if (result?.committed) {
+        clearScope(store, sessionViewer, me, item.scope)
+        outcomes.push({ ...item, status: 'committed' })
+      } else {
+        outcomes.push({ ...item, status: 'unknown' })
+      }
+    }
+    const committed = outcomes.filter((o) => o.status === 'committed')
+    const unknown = outcomes.filter((o) => o.status === 'unknown')
+    if (committed.length)
+      toast(committed.length === 1
+        ? 'A previous payment or ledger change was already saved.'
+        : `${committed.length} previous changes were already saved.`)
+    setRecovery(unknown.length ? { unknown } : null)
+    if (unknown.length === 1)
+      toast('One change may not have saved. Review your books or project before paying again.')
+    else if (unknown.length > 1)
+      toast(`${unknown.length} changes may not have saved. Review before paying again.`)
+  })
+
   function refresh() {
     const sync = lane.current
     if (document.hidden || sync.read) return
@@ -107,20 +175,26 @@ export default function useSessionRefresh(toast, resetPage) {
   }
   const wake = useEffectEvent(refresh)
   const invalidate = useEffectEvent(() => {
-    // Another tab replaced the cookies. Clear even a hidden tab immediately;
-    // a late response from its previous session must not restore that account.
     const sync = lane.current
     sync.serial++
     sync.read?.abort()
     sync.read = sync.viewer = sync.revision = undefined
     sync.retry = null
-    saveFinancialRetry(null)
+    reconciled.current = ''
+    clearAllFinancialPending()
     if (isBundledClient()) clearMobileSession()
     sync.writing = sync.pending = false
+    setRecovery(null)
     setSnapshot(null)
     resetPage()
     refresh()
   })
+  useEffect(() => {
+    const key = snapshot?.viewer && snapshot?.state?.me ? `${snapshot.viewer}:${snapshot.state.me}` : ''
+    if (!key || reconciled.current === key) return
+    reconciled.current = key
+    reconcilePending(snapshot.viewer, snapshot.state.me)
+  }, [snapshot?.viewer, snapshot?.state?.me])
   useEffect(() => {
     const sync = lane.current
     if ('BroadcastChannel' in window) {
@@ -139,5 +213,5 @@ export default function useSessionRefresh(toast, resetPage) {
       document.removeEventListener('visibilitychange', wake)
     }
   }, [])
-  return { s: snapshot?.state, viewer, error, act }
+  return { s: snapshot?.state, viewer, error, recovery, act }
 }

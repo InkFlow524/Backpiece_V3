@@ -8,18 +8,19 @@ export function useAction() {
   const { act } = useApp()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const request = useRef(null)
+  const intent = useRef(crypto.randomUUID())
   async function submit(action, fields, done) {
     if (busy) return
     setError('')
     setBusy(true)
     try {
       const values = typeof fields === 'function' ? fields() : fields
-      const key = JSON.stringify([action, values])
-      if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() }
-      const result = await act(`commercial.${action}`, { ...values, requestId: request.current.id }, setError)
+      const result = await act(`commercial.${action}`, {
+        ...values,
+        checkoutIntent: intent.current,
+      }, setError)
       if (result) {
-        request.current = null
+        intent.current = crypto.randomUUID()
         done?.(result)
       }
     } catch (e) {

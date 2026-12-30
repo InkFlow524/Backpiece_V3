@@ -1,22 +1,54 @@
 import { isBundledClient } from '../lib/client-api.mjs'
 import { hasBridge } from './platform.mjs'
+import {
+  allocateRequestId,
+  browserStorage,
+  clearAccount,
+  clearAll,
+  clearScope,
+  financialChannel,
+  listPending,
+  markUncertain,
+  operationScope,
+  retainOnlyAccount,
+} from '../lib/financial-pending.mjs'
 
-const RETRY_KEY = 'backpiece.financial-retry'
-
-export function loadFinancialRetry() {
-  if (!isBundledClient()) return null
-  try {
-    const raw = localStorage.getItem(RETRY_KEY)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
+export {
+  allocateRequestId,
+  clearAccount,
+  clearScope,
+  financialChannel,
+  listPending,
+  markUncertain,
+  operationScope,
+  retainOnlyAccount,
 }
 
-export function saveFinancialRetry(value) {
-  if (!isBundledClient()) return
-  if (value) localStorage.setItem(RETRY_KEY, JSON.stringify(value))
-  else localStorage.removeItem(RETRY_KEY)
+function storage() {
+  return browserStorage()
+}
+
+export function resolveFinancialRequestId(viewer, actor, type, fields) {
+  if (!viewer || !actor) return fields.requestId
+  if (fields.requestId) return fields.requestId
+  if (fields.newFinancialOperation) {
+    clearScope(storage(), viewer, actor, operationScope(type, fields))
+    const { newFinancialOperation: _, ...rest } = fields
+    return allocateRequestId(storage(), viewer, actor, operationScope(type, rest))
+  }
+  return allocateRequestId(storage(), viewer, actor, operationScope(type, fields))
+}
+
+export function persistUncertain(viewer, actor, type, fields, requestId) {
+  markUncertain(storage(), viewer, actor, operationScope(type, fields), requestId)
+}
+
+export function releaseFinancialScope(viewer, actor, type, fields) {
+  clearScope(storage(), viewer, actor, operationScope(type, fields))
+}
+
+export function clearAllFinancialPending() {
+  clearAll(storage())
 }
 
 async function bridge(action, body = {}) {

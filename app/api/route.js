@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server'
-import { apiAccessOk, mobileBundledClient, mobileCorsHeaders } from '../../lib/api-access.mjs'
+import {
+  apiAccessOk,
+  mobileBundledClient,
+  mobileCorsHeaders,
+  mobilePreflightOk,
+} from '../../lib/api-access.mjs'
 import { mobileRevoked, mobileSessionFromCookies } from '../../lib/mobile-auth.mjs'
 import { handle, Problem, throttle } from '../../lib/session.mjs'
 import { finishStripe } from '../../lib/stripe/settle.mjs'
@@ -15,8 +20,8 @@ function httpsRequest(req) {
 }
 
 export async function OPTIONS(req) {
-  if (!mobileBundledClient(req.headers)) return new NextResponse(null, { status: 405 })
-  return new NextResponse(null, { status: 204, headers: mobileCorsHeaders(req) })
+  if (!mobilePreflightOk(req)) return new NextResponse(null, { status: 405 })
+  return new NextResponse(null, { status: 204, headers: mobileCorsHeaders(req, { preflight: true }) })
 }
 
 async function readBody(req, limit) {
@@ -77,9 +82,20 @@ export async function POST(req) {
     return res
   } catch (e) {
     if (e instanceof Problem || e instanceof StorageError)
-      return NextResponse.json({ error: e.message }, { status: e.status })
-    if (e instanceof SyntaxError) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
+      return NextResponse.json(
+        { error: e.message },
+        { status: e.status, headers: mobileCorsHeaders(req) },
+      )
+    if (e instanceof SyntaxError) {
+      return NextResponse.json(
+        { error: 'Invalid request.' },
+        { status: 400, headers: mobileCorsHeaders(req) },
+      )
+    }
     console.error('Backpiece request failed:', e.name, e.code, e.stack?.split('\n').slice(1, 4))
-    return NextResponse.json({ error: 'Couldn’t save this change. Try again.' }, { status: 500 })
+    return NextResponse.json(
+      { error: 'Couldn’t save this change. Try again.' },
+      { status: 500, headers: mobileCorsHeaders(req) },
+    )
   }
 }

@@ -22,13 +22,14 @@ final class NativeActions: NSObject, WKScriptMessageHandlerWithReply, UIDocument
                                didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         let frame = message.frameInfo
         let sender = frame.securityOrigin
-        let trusted = origin.isLocalBundle
-            ? (frame.isMainFrame && browser.webView?.url?.isFileURL == true)
-            : (origin.matches(scheme: sender.protocol, host: sender.host, port: sender.port == 0 ? nil : sender.port)
-               && origin.allows(browser.webView?.url))
-        guard let browser, browser.ready, message.webView === browser.webView, frame.isMainFrame, trusted,
+        guard let browser, browser.ready, message.webView === browser.webView, frame.isMainFrame,
               let body = message.body as? [String: Any], let action = body["action"] as? String
         else { return replyHandler(nil, "Unavailable outside Backpiece.") }
+        let trusted = origin.isLocalBundle
+            ? browser.webView?.url?.isFileURL == true
+            : origin.matches(scheme: sender.protocol, host: sender.host, port: sender.port == 0 ? nil : sender.port)
+                && origin.allows(browser.webView?.url)
+        guard trusted else { return replyHandler(nil, "Unavailable outside Backpiece.") }
 
         let reply: Reply = { replyHandler($0, $1) }
         if action == "pushStatus" || action == "pushDisable" {

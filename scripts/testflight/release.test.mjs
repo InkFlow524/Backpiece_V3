@@ -76,6 +76,8 @@ function fixture(t) {
     },
     altool: (...args) => calls.push(args),
   }
+  tools.assertHybridReady = () => {}
+  tools.assertArchivedWeb = () => {}
   return { dir, ipa, calls, tools, step: (...args) => release(operation(args), dir, config, tools) }
 }
 

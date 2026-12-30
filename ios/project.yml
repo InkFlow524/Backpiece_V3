@@ -28,8 +28,9 @@ targets:
     type: application
     sources:
       - Backpiece
-    resources:
       - path: BackpieceWeb
+        type: folder
+        buildPhase: resources
         optional: true
     settings:
       base:

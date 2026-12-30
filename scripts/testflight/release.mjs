@@ -5,6 +5,10 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
+import {
+  assertArchivedAppContainsWeb,
+  assertReleaseHybridReady,
+} from '../ios-bundle-guard.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const project = 'ios/Backpiece.xcodeproj'
@@ -16,7 +20,8 @@ function requireValue(condition, message) {
 }
 
 export function settings(env) {
-  const { BACKPIECE_HOST: host, PRODUCT_BUNDLE_IDENTIFIER: bundle, DEVELOPMENT_TEAM: team,
+  const { BACKPIECE_HOST: host, BACKPIECE_API_BASE: apiBase = '',
+    PRODUCT_BUNDLE_IDENTIFIER: bundle, DEVELOPMENT_TEAM: team,
     CURRENT_PROJECT_VERSION: build, MARKETING_VERSION: version } = env
   requireValue(host && host.length <= 253 && host.includes('.') &&
     host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) &&
@@ -28,7 +33,7 @@ export function settings(env) {
   requireValue(version && /^\d+(?:\.\d+){1,2}$/.test(version),
     'Use MARKETING_VERSION like the Xcode project (e.g. 3.0 or 1.0.0).')
   requireValue(build && /^[1-9]\d{0,3}(?:\.\d{1,2}){0,2}$/.test(build), 'Use a unique numeric CURRENT_PROJECT_VERSION.')
-  return { host, bundle, team, build, version }
+  return { host, apiBase: apiBase.trim(), bundle, team, build, version }
 }
 
 /** @returns {{ action: string, internalOnly: boolean, provision: boolean, audience: 'external' | 'internal-only' }} */
@@ -72,10 +77,7 @@ export function assertUploadPath(internalOnly) {
 }
 
 export function assertLocalReleaseBundle(env = process.env) {
-  const web = join(root, 'ios/BackpieceWeb/index.html')
-  requireValue(existsSync(web), 'Release archive requires ios/BackpieceWeb. Run npm run build && BACKPIECE_MOBILE_LOOPBACK=1 npm run mobile:bundle (or production BACKPIECE_API_HOST).')
-  const api = env.BACKPIECE_API_BASE?.trim() || env.BACKPIECE_API_HOST?.trim()
-  requireValue(api, 'Set BACKPIECE_API_BASE (full URL) or BACKPIECE_API_HOST for the bundled client API origin.')
+  assertReleaseHybridReady(env)
 }
 
 export function archiveArgs({ host, bundle, team, version, build, apiBase = '' }, archive) {
@@ -193,14 +195,20 @@ export function release({ action, internalOnly, provision, audience }, dir, conf
     tools.run('xcodebuild', ...signing, '-exportArchive', '-archivePath', archive,
       '-exportPath', upload && internal ? join(dir, 'internal') : exported, '-exportOptionsPlist', plist)
   }
+  const hybridEnv = { ...process.env, BACKPIECE_API_BASE: config.apiBase, BACKPIECE_API_HOST: config.host }
+  const guard = tools.assertHybridReady ?? (() => assertReleaseHybridReady(hybridEnv))
+  const archivedWeb = tools.assertArchivedWeb ?? assertArchivedAppContainsWeb
   if (action === 'archive') {
+    guard()
     mkdirSync(resolve(dir, '..'), { recursive: true })
     mkdirSync(dir)
     tools.run('xcodebuild', ...signing, ...archiveArgs(config, archive))
     const apps = join(archive, 'Products/Applications')
     const names = readdirSync(apps).filter(name => name.endsWith('.app'))
     requireValue(names.length === 1, 'Expected a single archived application.')
-    checkApp(tools.readPlist(join(apps, names[0], 'Info.plist')), config)
+    const appPath = join(apps, names[0])
+    checkApp(tools.readPlist(join(appPath, 'Info.plist')), config)
+    archivedWeb(appPath)
     distribute({ upload: false, internalOnly: false })
     writeFileSync(archived, fingerprint(dir, config), { flag: 'wx' })
     return console.log('Local export complete. Review the signed build before validating.')

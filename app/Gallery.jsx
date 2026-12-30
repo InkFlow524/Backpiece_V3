@@ -127,7 +127,6 @@ export function Share({ path, title }) {
     if (s.demo && id.length > 20)
       return toast('New demo work stays in this browser. Create an account to share publicly.')
     const key = kind === 'profile' ? s.users.find((u) => u.id === id).handle : id
-    const { publicWebOrigin, isBundledClient } = await import('../lib/client-api.mjs')
     const base = isBundledClient() ? publicWebOrigin() : location.origin
     const url = base + (s.demo ? '/#' + path : `/share/${kind}/${key}`)
     try {

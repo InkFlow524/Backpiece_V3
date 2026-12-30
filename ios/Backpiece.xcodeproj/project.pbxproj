@@ -7,9 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0B8894D468B22C38D1F59DE2 /* BackpieceWeb in Resources */ = {isa = PBXBuildFile; fileRef = 61FE7907EB2374809A8E5939 /* BackpieceWeb */; };
 		29F37B4B248B92B8284108A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 3FBECB389BB4B62FB51CC9AA /* PrivacyInfo.xcprivacy */; };
 		348AF28A6FC3E41997D95E2F /* NativeActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 405DFED20F1897C3CCCBED49 /* NativeActions.swift */; };
 		598958DFF458505FE7CE32D3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6761976A5E5CFB061A9F4ACD /* Assets.xcassets */; };
+		6FA0E3F9ED13FF254AC1FBAF /* MobileCredential.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8213D1CA910B0DB0E50BD65F /* MobileCredential.swift */; };
 		8ED57E091C374DB4C8C281FB /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF6602EE5470955ACDED1C18 /* AppDelegate.swift */; };
 		957158F435299671D33EF17B /* PushRegistration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5B7A1C1A032C0A2E30B6EE /* PushRegistration.swift */; };
 		A353822210C70661FCACA598 /* BackpieceJourneyUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 969091BE2D4049FA36C4A368 /* BackpieceJourneyUITests.swift */; };
@@ -46,11 +48,13 @@
 		405DFED20F1897C3CCCBED49 /* NativeActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeActions.swift; sourceTree = "<group>"; };
 		40CB6764BFB20D84F0137DAA /* BackpieceTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BackpieceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4203CB129A54B7F4760A54E4 /* FilePayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePayload.swift; sourceTree = "<group>"; };
+		61FE7907EB2374809A8E5939 /* BackpieceWeb */ = {isa = PBXFileReference; lastKnownFileType = folder; path = BackpieceWeb; sourceTree = SOURCE_ROOT; };
 		6761976A5E5CFB061A9F4ACD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6C168DA906043410BDF4A70D /* Release.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Release.entitlements; sourceTree = "<group>"; };
 		77E205327F7DF0E469FAB40D /* BackpieceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackpieceUITests.swift; sourceTree = "<group>"; };
 		7A5B7A1C1A032C0A2E30B6EE /* PushRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRegistration.swift; sourceTree = "<group>"; };
 		7EC2653B341D65C4088910D4 /* BrowserController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserController.swift; sourceTree = "<group>"; };
+		8213D1CA910B0DB0E50BD65F /* MobileCredential.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileCredential.swift; sourceTree = "<group>"; };
 		969091BE2D4049FA36C4A368 /* BackpieceJourneyUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackpieceJourneyUITests.swift; sourceTree = "<group>"; };
 		CF6602EE5470955ACDED1C18 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		CF96A38A7052A3A4D80F4F3A /* Backpiece.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Backpiece.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -67,6 +71,7 @@
 				2E8E77A347AA5EBCED7A17D9 /* Debug.entitlements */,
 				4203CB129A54B7F4760A54E4 /* FilePayload.swift */,
 				3615CFE59E5F81798C064E5F /* Info.plist */,
+				8213D1CA910B0DB0E50BD65F /* MobileCredential.swift */,
 				405DFED20F1897C3CCCBED49 /* NativeActions.swift */,
 				2938D56B5BCD2DEA58688C6C /* Origin.swift */,
 				3FBECB389BB4B62FB51CC9AA /* PrivacyInfo.xcprivacy */,
@@ -98,6 +103,7 @@
 		593D393CFA191E1303ED80BA = {
 			isa = PBXGroup;
 			children = (
+				61FE7907EB2374809A8E5939 /* BackpieceWeb */,
 				0C0852F58A93E0CF2EB534F2 /* Backpiece */,
 				E0C33A829D66C63EE2611C11 /* BackpieceTests */,
 				585873F1A600C7637536C26A /* BackpieceUITests */,
@@ -221,6 +227,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				598958DFF458505FE7CE32D3 /* Assets.xcassets in Resources */,
+				0B8894D468B22C38D1F59DE2 /* BackpieceWeb in Resources */,
 				29F37B4B248B92B8284108A1 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -244,6 +251,7 @@
 				8ED57E091C374DB4C8C281FB /* AppDelegate.swift in Sources */,
 				C7577D23B6287B2D1AE1CB6F /* BrowserController.swift in Sources */,
 				EFC1D6A7B6BC89A4F4D77937 /* FilePayload.swift in Sources */,
+				6FA0E3F9ED13FF254AC1FBAF /* MobileCredential.swift in Sources */,
 				348AF28A6FC3E41997D95E2F /* NativeActions.swift in Sources */,
 				B451AD429B602AC52885D866 /* Origin.swift in Sources */,
 				957158F435299671D33EF17B /* PushRegistration.swift in Sources */,
@@ -346,6 +354,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				BACKPIECE_API_BASE = "";
+				BACKPIECE_API_HOST = "";
+				BACKPIECE_BUNDLE_MODE = local;
 				BACKPIECE_HOST = "";
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -445,6 +456,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				BACKPIECE_API_BASE = "";
+				BACKPIECE_API_HOST = "";
+				BACKPIECE_BUNDLE_MODE = "";
 				BACKPIECE_HOST = "";
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;

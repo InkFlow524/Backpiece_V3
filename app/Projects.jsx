@@ -189,6 +189,7 @@ function Form({ type, data, done, children, submit, icon: Icon = Check }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const guard = useRef(false)
+  const checkoutIntent = useRef(crypto.randomUUID())
   async function send(e) {
     e.preventDefault()
     if (guard.current) return
@@ -220,8 +221,15 @@ function Form({ type, data, done, children, submit, icon: Icon = Check }) {
     if (fields.nextStart) fields.nextStart = new Date(fields.nextStart).toISOString()
     for (const key of ['private', 'finish', 'receipt']) if (fields[key]) fields[key] = true
     try {
-      const result = await act(`project.${type}`, { ...fields, ...data }, setError)
-      if (result) done(result)
+      const result = await act(`project.${type}`, {
+        ...fields,
+        ...data,
+        checkoutIntent: checkoutIntent.current,
+      }, setError)
+      if (result) {
+        checkoutIntent.current = crypto.randomUUID()
+        done(result)
+      }
     } finally {
       guard.current = false
       setBusy(false)
