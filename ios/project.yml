@@ -14,10 +14,14 @@ settings:
     CURRENT_PROJECT_VERSION: 1
     BACKPIECE_HOST: ""
     BACKPIECE_API_HOST: ""
+    BACKPIECE_API_BASE: ""
     BACKPIECE_BUNDLE_MODE: ""
   configs:
     Debug:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG"
+    Release:
+      BACKPIECE_BUNDLE_MODE: local
+      BACKPIECE_HOST: ""
 targets:
   Backpiece:
     platform: iOS
@@ -44,6 +48,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         BackpieceHost: "$(BACKPIECE_HOST)"
         BackpieceAPIHost: "$(BACKPIECE_API_HOST)"
+        BackpieceAPIBase: "$(BACKPIECE_API_BASE)"
         BackpieceBundleMode: "$(BACKPIECE_BUNDLE_MODE)"
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false

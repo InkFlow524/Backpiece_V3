@@ -22,9 +22,11 @@ final class NativeActions: NSObject, WKScriptMessageHandlerWithReply, UIDocument
                                didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         let frame = message.frameInfo
         let sender = frame.securityOrigin
-        guard let browser, browser.ready, message.webView === browser.webView, frame.isMainFrame,
-              origin.matches(scheme: sender.protocol, host: sender.host, port: sender.port == 0 ? nil : sender.port),
-              origin.allows(browser.webView?.url),
+        let trusted = origin.isLocalBundle
+            ? (frame.isMainFrame && browser.webView?.url?.isFileURL == true)
+            : (origin.matches(scheme: sender.protocol, host: sender.host, port: sender.port == 0 ? nil : sender.port)
+               && origin.allows(browser.webView?.url))
+        guard let browser, browser.ready, message.webView === browser.webView, frame.isMainFrame, trusted,
               let body = message.body as? [String: Any], let action = body["action"] as? String
         else { return replyHandler(nil, "Unavailable outside Backpiece.") }
 
@@ -32,6 +34,19 @@ final class NativeActions: NSObject, WKScriptMessageHandlerWithReply, UIDocument
         if action == "pushStatus" || action == "pushDisable" {
             browser.push.handle(action, actor: body["actor"] as? String, reply: reply)
             return
+        }
+        if action == "sessionRead" {
+            let token = MobileCredential.read() ?? ""
+            return replyHandler(["token": token], nil)
+        }
+        if action == "sessionWrite" {
+            guard let token = body["token"] as? String else { return reply(nil, "Missing session token.") }
+            guard MobileCredential.write(token) else { return reply(nil, "Could not store session.") }
+            return reply(["ok": true], nil)
+        }
+        if action == "sessionClear" {
+            MobileCredential.clear()
+            return reply(["ok": true], nil)
         }
         guard pending == nil, browser.presentedViewController == nil,
               browser.view.window?.windowScene?.activationState == .foregroundActive else {

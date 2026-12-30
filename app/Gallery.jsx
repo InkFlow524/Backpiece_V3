@@ -23,7 +23,7 @@ import {
   ChevronRight,
   Maximize2,
 } from 'lucide-react'
-import { useApp, Modal, Byline, Follow, Avatar, Tabs, Empty, relative } from './ui'
+import { useApp, Modal, Byline, Follow, Avatar, Tabs, Empty, relative, BpImg } from './ui'
 import { SafetyActions } from './Privacy'
 import ArtworkViewer from './ArtworkViewer'
 import { shareLink } from './platform.mjs'
@@ -192,7 +192,7 @@ function Tile({ p, index, feed }) {
         </div>
       )}
       <button className="artwork" onClick={open} aria-label={p.title}>
-        <img src={p.image} loading={index < 5 ? 'eager' : 'lazy'} alt={p.alt || p.title} />
+        <BpImg src={p.image} loading={index < 5 ? 'eager' : 'lazy'} alt={p.alt || p.title} />
         {flash ? (
           <span className="edition">{edition(p)}</span>
         ) : p.sequence?.length ? (
@@ -272,7 +272,7 @@ function Detail() {
       <div className="detail">
         <div className="detail-photo">
           <button className="expand-art" onClick={() => expand(true)} aria-label="View full-screen artwork">
-            <img src={images[photo]} alt={p.alt || p.title} />
+            <BpImg src={images[photo]} alt={p.alt || p.title} />
             <span><Maximize2 size={19} /></span>
           </button>
           {images.length > 1 && (
@@ -547,7 +547,7 @@ function Browse() {
             <article key={u.id} className="person">
               <button className="person-cover" onClick={() => go('profile/' + u.id)}>
                 {(u.cover || s.posts.find((p) => p.author === u.id)?.image || u.avatar) && (
-                  <img src={u.cover || s.posts.find((p) => p.author === u.id)?.image || u.avatar} alt="" />
+                  <BpImg src={u.cover || s.posts.find((p) => p.author === u.id)?.image || u.avatar} alt="" />
                 )}
               </button>
               <div className="between">

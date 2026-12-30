@@ -5,9 +5,9 @@ import Foundation
 struct Origin {
     /// Main workspace URL (remote HTTPS origin or bundled index.html).
     let url: URL
-    /// API host for cross-origin requests from a local bundle (`BackpieceAPIHost`).
+    /// API origin for cross-origin requests from a local bundle.
     let apiURL: URL?
-  /// Bundle resource root when `BackpieceBundleMode` is `local`.
+    /// Bundle resource root when `BackpieceBundleMode` is `local`.
     let bundleRoot: URL?
 
     var isLocalBundle: Bool { bundleRoot != nil }
@@ -18,17 +18,17 @@ struct Origin {
             if test == "missing" { return nil }
             if let url = URL(string: test), url.scheme != nil, url.host != nil { return Origin(remote: url) }
         }
-        #endif
         let mode = (Bundle.main.object(forInfoDictionaryKey: "BackpieceBundleMode") as? String ?? "").lowercased()
-        if mode == "local" {
-            return localBundle()
-        }
+        if mode == "local" { return localBundle() }
         let host = Bundle.main.object(forInfoDictionaryKey: "BackpieceHost") as? String ?? ""
-        #if DEBUG && targetEnvironment(simulator)
+        #if targetEnvironment(simulator)
         if host.isEmpty { return Origin(remote: URL(string: "http://127.0.0.1:3000/")!) }
         #endif
         guard let remote = Origin(host: host) else { return nil }
         return Origin(remote: remote.url)
+        #else
+        return localBundle()
+        #endif
     }
 
     private init(remote url: URL, apiURL: URL? = nil, bundleRoot: URL? = nil) {
@@ -37,13 +37,24 @@ struct Origin {
         self.bundleRoot = bundleRoot
     }
 
-  private static func localBundle() -> Origin? {
-        let apiHost = Bundle.main.object(forInfoDictionaryKey: "BackpieceAPIHost") as? String ?? ""
-        guard let api = Origin(host: apiHost) else { return nil }
+    private static func localBundle() -> Origin? {
+        let api = apiOriginURL()
+        guard let apiURL = api else { return nil }
         guard let folder = Bundle.main.url(forResource: "BackpieceWeb", withExtension: nil) else { return nil }
         let index = folder.appendingPathComponent("index.html")
         guard FileManager.default.fileExists(atPath: index.path) else { return nil }
-        return Origin(remote: index, apiURL: api.url, bundleRoot: folder)
+        return Origin(remote: index, apiURL: apiURL, bundleRoot: folder)
+    }
+
+    private static func apiOriginURL() -> URL? {
+        if let base = Bundle.main.object(forInfoDictionaryKey: "BackpieceAPIBase") as? String,
+           let url = URL(string: base), url.scheme != nil, url.host != nil { return url }
+        let host = Bundle.main.object(forInfoDictionaryKey: "BackpieceAPIHost") as? String ?? ""
+        if host == "loopback.debug" {
+            return URL(string: "http://127.0.0.1:3000")!
+        }
+        guard let remote = Origin(host: host) else { return nil }
+        return remote.url
     }
 
     init?(host: String) {
@@ -72,7 +83,9 @@ struct Origin {
             return target.standardizedFileURL.path.hasPrefix(bundleRoot.standardizedFileURL.path)
         }
         if let apiURL, let host = target.host, let scheme = target.scheme,
-           apiURL.host == host.lowercased(), scheme.lowercased() == "https" {
+           apiURL.host?.lowercased() == host.lowercased(),
+           scheme.lowercased() == (apiURL.scheme ?? "https").lowercased(),
+           (target.port ?? defaultPort(scheme)) == (apiURL.port ?? defaultPort(apiURL.scheme ?? "https")) {
             return true
         }
         guard let host = target.host, let scheme = target.scheme else { return false }
@@ -80,9 +93,13 @@ struct Origin {
         return matches(scheme: scheme, host: host, port: target.port)
     }
 
+    private func defaultPort(_ scheme: String) -> Int {
+        scheme.lowercased() == "https" ? 443 : 80
+    }
+
     func resolve(_ value: String) -> URL? {
         guard !value.isEmpty, value.utf8.count <= 4096, !value.contains("\\") else { return nil }
-        if value.hasPrefix("https://"), let apiURL, let absolute = URL(string: value),
+        if value.hasPrefix("http://") || value.hasPrefix("https://"), let absolute = URL(string: value),
            allows(absolute) { return absolute }
         guard let result = URL(string: value, relativeTo: url.scheme == "file" ? url.deletingLastPathComponent() : url)?
             .standardized, allows(result) else { return nil }

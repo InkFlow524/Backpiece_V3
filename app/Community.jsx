@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { ArrowRight, ArrowUpRight, Flower2, Sparkles } from 'lucide-react'
-import { Avatar, Empty, Modal, Tabs, useApp } from './ui'
+import { Avatar, Empty, Modal, Tabs, useApp, BpImg } from './ui'
 import { Grid } from './Gallery'
 import { Journey } from './community/Journey'
 import { Stories, StoryDetail } from './community/Stories'
@@ -32,7 +32,7 @@ function Entry({ study, work, close }) {
           <>
             <div className="cm-options">
               {options.map((post) => <label key={post.id}>
-                <img src={post.image} alt={post.alt || post.title} />
+                <BpImg src={post.image} alt={post.alt || post.title} />
                 <span className="row"><input type="radio" required name="post" value={post.id} /> {post.title}</span>
               </label>)}
             </div>
@@ -110,7 +110,7 @@ function Styles({ work }) {
       <div className="cm-styles">
         {[...styles].map(([key, posts]) => (
           <button key={key} aria-pressed={pick === key} onClick={() => select(pick === key ? '' : key)}>
-            <img src={posts[0].image} alt="" loading="lazy" />
+            <BpImg src={posts[0].image} alt="" loading="lazy" />
             <span>{posts[0].style}</span>
             <small>{posts.length}</small>
           </button>
@@ -125,7 +125,7 @@ function Feature({ subject, image, studio }) {
   const { go } = useApp()
   return (
     <button className="cm-feature" onClick={() => go((studio ? 'studio/' : 'profile/') + subject.id)}>
-      {image ? <img src={image} alt="" loading="lazy" /> : <Avatar user={subject} size={72} />}
+      {image ? <BpImg src={image} alt="" loading="lazy" /> : <Avatar user={subject} size={72} />}
       <span>
         <small className="eyebrow">Featured {studio ? 'studio' : 'artist'}</small>
         <strong>{subject.name}</strong>
@@ -154,7 +154,7 @@ function Highlights({ work }) {
     <div className="cm-highlights stack">
       {featured ? (
         <button className="cm-cover" onClick={() => go('post/' + featured.id)}>
-          <img src={featured.image} alt={featured.alt || featured.title} />
+          <BpImg src={featured.image} alt={featured.alt || featured.title} />
           <span className="stack">
             <small className="eyebrow">Featured artwork / {featured.style}</small>
             <strong>{featured.title}</strong>

@@ -2,15 +2,57 @@
 import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, ImagePlus, X, LoaderCircle, Check } from 'lucide-react'
 import { prepareUpload } from './images.mjs'
-import { resolveApiUrl } from '../lib/client-api.mjs'
+import { apiBackedPath, isBundledClient, resolveApiUrl } from '../lib/client-api.mjs'
+import { mobileAuthHeaders } from './mobile-auth.js'
 
 import { AppContext, useApp } from './context.jsx'
 export { AppContext, useApp }
+
+function useAuthedMediaSrc(src) {
+  const staticSrc = resolveApiUrl(src)
+  const [blobUrl, setBlobUrl] = useState(staticSrc)
+  useEffect(() => {
+    if (!src || !isBundledClient() || !apiBackedPath(src)) {
+      setBlobUrl(staticSrc)
+      return
+    }
+    let objectUrl
+    let cancelled = false
+    ;(async () => {
+      const headers = await mobileAuthHeaders()
+      const response = await fetch(resolveApiUrl(src), {
+        headers: { ...headers, 'X-Backpiece': '1', 'X-Backpiece-Client': 'mobile' },
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+      })
+      if (cancelled || !response.ok) return
+      objectUrl = URL.createObjectURL(await response.blob())
+      setBlobUrl(objectUrl)
+    })().catch(() => {})
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [src, staticSrc])
+  return blobUrl
+}
+
+export function BpImg({ src, alt = '', ...props }) {
+  const url = useAuthedMediaSrc(src)
+  if (!src) return null
+  return <img src={url} alt={alt} {...props} />
+}
+
+export function mediaSrc(src) {
+  return resolveApiUrl(src)
+}
+
 export function Avatar({ user, size = 40 }) {
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.35 }}>
       {user?.avatar ? (
-        <img src={resolveApiUrl(user.avatar)} alt="" />
+        <BpImg src={user.avatar} alt="" />
       ) : (
         user?.name
           ?.split(' ')
@@ -117,7 +159,7 @@ export function Upload({ value, onChange, label = 'Add a photo', purpose, onBusy
   return <>
     <div className={'upload ' + (value ? 'filled' : '')}>
       <label>
-        {value && <img src={resolveApiUrl(value)} alt={label} />}
+        {value && <BpImg src={value} alt={label} />}
         <span className="row">
           {loading ? <LoaderCircle className="spin" /> : <ImagePlus size={21} />}
           {loading ? 'Uploading…' : label}

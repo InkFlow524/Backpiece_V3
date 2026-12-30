@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { ArrowUpRight, Check, Images, Lock, Plus } from 'lucide-react'
-import { useApp, Byline, Modal, Empty } from '../ui'
+import { useApp, Byline, Modal, Empty, BpImg } from '../ui'
 import { SafetyActions } from '../Privacy'
 import { stageName, useCommunityAction } from './actions'
 
@@ -47,7 +47,7 @@ function Release({ project, control, close }) {
               {pending.frames?.map((f, i) => (
                 <div key={f.image}>
                   <small>{i + 1} / {stageName[f.kind]}</small>
-                  <img src={f.image} alt={stageName[f.kind]} />
+                  <BpImg src={f.image} alt={stageName[f.kind]} />
                 </div>
               ))}
             </>
@@ -60,7 +60,7 @@ function Release({ project, control, close }) {
               <div className="cm-options">
                 {options.map((f) => (
                   <label key={f.id}>
-                    <img src={f.image} alt={stageName[f.kind]} />
+                    <BpImg src={f.image} alt={stageName[f.kind]} />
                     <span className="row">
                       <input type="checkbox" checked={frames.includes(f.id)}
                         disabled={frames.length >= 20 && !frames.includes(f.id)}
@@ -134,7 +134,7 @@ export function Stories({ stories }) {
       {stories.map((story) => (
         <button key={story.id} onClick={() => go('community/' + story.id)} className="stack">
           <span className="cm-strip">
-            {story.frames.slice(-3).map((f) => <img key={f.image} src={f.image} alt={stageName[f.kind]} loading="lazy" />)}
+            {story.frames.slice(-3).map((f) => <BpImg key={f.image} src={f.image} alt={stageName[f.kind]} loading="lazy" />)}
           </span>
           <span className="between">
             <strong>{story.title}</strong>
@@ -173,7 +173,7 @@ export function StoryDetail({ story }) {
       {story.frames.map((f, i) => (
         <figure key={f.image}>
           <figcaption className="eyebrow">{String(i + 1).padStart(2, '0')} / {stageName[f.kind]}</figcaption>
-          <img src={f.image} alt={`${story.title} · ${stageName[f.kind]}`} loading="lazy" />
+          <BpImg src={f.image} alt={`${story.title} · ${stageName[f.kind]}`} loading="lazy" />
         </figure>
       ))}
       {story.unread && <button className="btn" disabled={busy} onClick={() => save('seen', { story: story.id, revision: story.revision })}>Mark as seen</button>}

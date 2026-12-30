@@ -2,8 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react'
-import { resolveApiUrl } from '../lib/client-api.mjs'
-import { Modal } from './ui'
+import { BpImg, Modal } from './ui'
 
 export default function ArtworkViewer({ title, alt, images, photo = 0, onPhoto, onClose }) {
   const [zoom, setZoom] = useState(false)
@@ -37,7 +36,7 @@ export default function ArtworkViewer({ title, alt, images, photo = 0, onPhoto, 
           if (Math.abs(dx) > Math.max(48, Math.abs(dy) * 2)) step(dx < 0 ? 1 : -1)
         }}
       >
-        <img className={zoom ? 'magnified' : ''} alt={alt || title} src={resolveApiUrl(images[photo])} />
+        <BpImg className={zoom ? 'magnified' : ''} alt={alt || title} src={images[photo]} />
       </div>
       <div className="art-controls row">
         {multiple && (
@@ -65,7 +64,7 @@ export function Attachment({ src, title = 'Message attachment', onLoad }) {
   return (
     <>
       <button type="button" onClick={() => set(true)} aria-label={`Expand ${title}`}>
-        <img src={resolveApiUrl(src)} alt={title} onLoad={onLoad} />
+        <BpImg src={src} alt={title} onLoad={onLoad} />
       </button>
       {open && <ArtworkViewer title={title} images={[src]} onClose={() => set(false)} />}
     </>

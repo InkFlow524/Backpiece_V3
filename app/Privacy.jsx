@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { Shield, ShieldCheck, Ellipsis, LockKeyhole, ChevronRight, EyeOff } from 'lucide-react'
-import { Modal, useApp, Avatar } from './ui'
+import { Modal, useApp, Avatar, BpImg } from './ui'
 import Wordmark from './Wordmark'
 import { InfoContent, infoTitles } from './BetaInfo'
 import { createOwnerCommitment } from '../lib/privacy/owner-commitment.mjs'
@@ -321,7 +321,7 @@ function Visibility() {
           <div className="bp-photos">
             {photos.map((item, index) => (
               <button key={item.id} disabled={!!item.withdrawn} onClick={() => setPhoto(item)}>
-                <img src={item.src} loading="lazy" alt={`Upload ${index + 1}`} />
+                <BpImg src={item.src} loading="lazy" alt={`Upload ${index + 1}`} />
                 <span>{item.withdrawn ? 'Withdrawn' : 'Withdraw'}</span>
               </button>
             ))}
@@ -330,7 +330,7 @@ function Visibility() {
         {photo && (
           <Modal title="Withdraw photo?" onClose={() => setPhoto()}>
             <Action type="privacy.withdraw" fields={{ id: photo.id }} label="Withdraw sharing" primary onDone={() => setPhoto()}>
-              <img className="bp-withdraw" src={photo.src} alt="Selected upload" />
+              <BpImg className="bp-withdraw" src={photo.src} alt="Selected upload" />
               <p>This permanently restricts access to you. Posts using it will become private and affected showcases will be removed.</p>
             </Action>
           </Modal>

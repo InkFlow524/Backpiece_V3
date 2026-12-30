@@ -24,7 +24,7 @@ import {
   Send,
   Wallet,
 } from 'lucide-react'
-import { useApp, Avatar, Upload, Modal } from './ui'
+import { useApp, Avatar, Upload, Modal, BpImg } from './ui'
 import { Attachment } from './ArtworkViewer'
 import { artworkPNG } from './images.mjs'
 import { exportFile, hasBridge, shareImage } from './platform.mjs'
@@ -144,7 +144,7 @@ function Status({ p }) {
 
 function ProjectImage({ src }) {
   return src ? (
-    <img className="pj-cover" src={src} alt="" />
+    <BpImg className="pj-cover" src={src} alt="" />
   ) : (
     <div className="pj-cover pj-blank">
       <NotebookPen size={30} />
@@ -861,7 +861,7 @@ function ArtworkPreview({ item, close, caption }) {
     }
   }
   return <Modal title={kinds[item.kind]} onClose={close}>
-    <img className="pj-zoom" src={item.image} alt={item.note || kinds[item.kind]}
+    <BpImg className="pj-zoom" src={item.image} alt={item.note || kinds[item.kind]}
       onLoad={({ currentTarget }) => setSize(`${currentTarget.naturalWidth} × ${currentTarget.naturalHeight} px`)} />
     {caption && <p>{item.note}</p>}
     <div className="row pj-wrap">
@@ -893,7 +893,7 @@ function Artwork({ p, show }) {
         {images.map((item) => (
           <div className="stack pj-tight" key={item.id}>
             <button onClick={() => setZoom(item)}>
-              <img src={item.image} alt={kinds[item.kind]} />
+              <BpImg src={item.image} alt={kinds[item.kind]} />
             </button>
             <strong>{kinds[item.kind]}</strong>
             <small>{date(item.created)}</small>
@@ -980,7 +980,7 @@ function Overview({ p, show }) {
           <div className="pj-stages">
             {stages.map((item) => (
               <button type="button" key={item.id} onClick={() => setZoom(item)}>
-                <img src={item.image} alt={kinds[item.kind]} />
+                <BpImg src={item.image} alt={kinds[item.kind]} />
                 <small>{date(item.created)}</small>
               </button>
             ))}
@@ -1030,7 +1030,7 @@ function Overview({ p, show }) {
             const appt = p.appointments.find((a) => a.id === item.appointment)
             return (
               <div className="pj-line pj-session" key={item.id}>
-                {item.image ? <img src={item.image} alt="Session progress" /> : <CircleCheck size={22} />}
+                {item.image ? <BpImg src={item.image} alt="Session progress" /> : <CircleCheck size={22} />}
                 <div className="stack pj-tight">
                   <b>
                     Session {p.sessions.length - i} · {duration(item.minutes)}

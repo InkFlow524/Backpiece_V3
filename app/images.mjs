@@ -1,3 +1,6 @@
+import { isBundledClient, resolveApiUrl } from '../lib/client-api.mjs'
+import { mobileAuthHeaders } from './mobile-auth.js'
+
 const uploadLimit = 3_200_000 // leave room for the form in the 3.3 MB API request
 const formats = /^image\/(jpeg|png|webp|avif|heic|heif)$/
 const unsupported = 'Choose a JPEG, PNG or WebP image. In Procreate, use Share → PNG first.'
@@ -72,12 +75,18 @@ export async function prepareUpload(file, artwork) {
 export async function artworkPNG(src) {
   // Recheck access at export time. No private URL, credentials, or cookies
   // leave the browser; only the pixels of the selected image are shared.
-  const url = new URL(src, location.origin)
-  if (url.origin !== location.origin || !/^\/(api\/media|art|flash)\/[^/]+$/.test(url.pathname))
+  const href = resolveApiUrl(src)
+  const url = new URL(href, isBundledClient() ? href : location.origin)
+  const local = !isBundledClient() && url.origin === location.origin
+  const bundled = isBundledClient() && /^\/(api\/media|art|flash)\/[^/]+$/.test(new URL(href).pathname)
+  if ((!local && !bundled) || !/^\/(api\/media|art|flash)\/[^/]+$/.test(url.pathname))
     throw Error('Not a Backpiece image.')
   const response = await fetch(url, {
-    mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
-    headers: { 'X-Backpiece': '1' },
+    mode: isBundledClient() ? 'cors' : 'same-origin',
+    credentials: isBundledClient() ? 'omit' : 'same-origin',
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { 'X-Backpiece': '1', ...(await mobileAuthHeaders()), ...(isBundledClient() ? { 'X-Backpiece-Client': 'mobile' } : {}) },
   })
   if (!response.ok || !formats.test(response.headers.get('Content-Type'))) throw Error('Image unavailable. Refresh and try again.')
   return withImage(await response.blob(), async ({ draw, encode }) => {

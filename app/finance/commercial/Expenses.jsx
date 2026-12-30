@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { CirclePlus, LockKeyhole, Paperclip, Repeat2, Tags } from 'lucide-react'
-import { Modal, Upload, useApp } from '../../ui'
+import { Modal, Upload, useApp, BpImg } from '../../ui'
 import { today } from '../../../lib/finance/expenses.mjs'
 import { formatCents as money } from '../../../lib/finance/money.mjs'
 import { commercialReport } from '../../../lib/finance/studio.mjs'
@@ -66,7 +66,7 @@ function Detail({ expense, close }) {
       <p>{day(expense.created)} · {expense.category}{project && ` · ${project.title}`}</p>
       {expense.note && <p>{expense.note}</p>}
       {expense.receipt && <a href={expense.receipt} target="_blank" rel="noreferrer">
-        <img className="cm-photo" src={expense.receipt} alt={`Private receipt from ${expense.vendor}`} />
+        <BpImg className="cm-photo" src={expense.receipt} alt={`Private receipt from ${expense.vendor}`} />
       </a>}
       {expense.cadence !== 'once' && <p className="muted">
         {expense.ended ? `Ended ${expense.ended}` : `Repeats ${expense.cadence} until stopped.`}

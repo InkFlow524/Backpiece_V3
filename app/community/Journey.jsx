@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { ArrowUpRight, Flower2, Lock, Sparkles } from 'lucide-react'
 import { annualRecap, tattooJourney } from '../../lib/community/journey.mjs'
-import { Empty, Modal, useApp } from '../ui'
+import { Empty, Modal, useApp, BpImg } from '../ui'
 import { stageName, useCommunityAction } from './actions'
 
 function Milestones({ close, selected }) {
@@ -97,7 +97,7 @@ export function Journey() {
               {recap.styles.length > 0 && <p>{recap.styles.join(' · ')}</p>}
             </div>
             {photos.length > 0 && <div className="cm-collage">
-              {photos.map((v, i) => <img key={i} src={v.image} alt={v.title} />)}
+              {photos.map((v, i) => <BpImg key={i} src={v.image} alt={v.title} />)}
             </div>}
           </div>
           <h3>{year} in ink</h3>
@@ -105,7 +105,7 @@ export function Journey() {
             {recap.items.map((v, i) => (
               <button key={i} onClick={() => go(v.target)}>
                 <small>{new Date(v.created).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small>
-                {v.image ? <img src={v.image} alt={v.title} loading="lazy" /> : <Flower2 />}
+                {v.image ? <BpImg src={v.image} alt={v.title} loading="lazy" /> : <Flower2 />}
                 <span><strong>{v.title}</strong><small>{labels[v.kind]}{v.style ? ` · ${v.style}` : ''}</small></span>
                 <ArrowUpRight size={18} />
               </button>

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { apiAccessOk, mobileBundledClient, mobileCorsHeaders } from '../../lib/api-access.mjs'
+import { mobileRevoked, mobileSessionFromCookies } from '../../lib/mobile-auth.mjs'
 import { handle, Problem, throttle } from '../../lib/session.mjs'
 import { finishStripe } from '../../lib/stripe/settle.mjs'
 import { StorageError } from '../../lib/storage/network.mjs'
@@ -53,19 +54,26 @@ export async function POST(req) {
     const { state, result, cookies, revision, viewer, unchanged } = await handle(req, a, file)
     await finishStripe(result)
     const bundled = mobileBundledClient(req.headers)
-    const res = NextResponse.json(
-      unchanged ? { unchanged, revision } : { state, result, viewer, revision },
-      { headers: { 'Cache-Control': 'private, no-store', ...mobileCorsHeaders(req) } },
-    )
-    const crossSite = bundled
-    for (const [key, value] of Object.entries(cookies))
-      res.cookies.set(key, value, {
-        path: '/',
-        httpOnly: true,
-        secure: crossSite || !!process.env.CURSOR_APP_ID || httpsRequest(req),
-        sameSite: crossSite ? 'none' : 'lax',
-        maxAge: value ? 2592000 : 0,
-      })
+    const json = unchanged ? { unchanged, revision } : { state, result, viewer, revision }
+    if (bundled) {
+      const issued = mobileSessionFromCookies(cookies)
+      if (issued) json.mobileSession = issued
+      else if (mobileRevoked(cookies)) json.mobileRevoke = true
+    }
+    const res = NextResponse.json(json, {
+      headers: { 'Cache-Control': 'private, no-store', ...mobileCorsHeaders(req) },
+    })
+    if (!bundled) {
+      const crossSite = false
+      for (const [key, value] of Object.entries(cookies))
+        res.cookies.set(key, value, {
+          path: '/',
+          httpOnly: true,
+          secure: crossSite || !!process.env.CURSOR_APP_ID || httpsRequest(req),
+          sameSite: crossSite ? 'none' : 'lax',
+          maxAge: value ? 2592000 : 0,
+        })
+    }
     return res
   } catch (e) {
     if (e instanceof Problem || e instanceof StorageError)

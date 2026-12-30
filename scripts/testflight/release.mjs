@@ -71,9 +71,18 @@ export function assertUploadPath(internalOnly) {
   return 'altool-upload-app-store-connect'
 }
 
-export function archiveArgs({ host, bundle, team, version, build }, archive) {
+export function assertLocalReleaseBundle(env = process.env) {
+  const web = join(root, 'ios/BackpieceWeb/index.html')
+  requireValue(existsSync(web), 'Release archive requires ios/BackpieceWeb. Run npm run build && BACKPIECE_MOBILE_LOOPBACK=1 npm run mobile:bundle (or production BACKPIECE_API_HOST).')
+  const api = env.BACKPIECE_API_BASE?.trim() || env.BACKPIECE_API_HOST?.trim()
+  requireValue(api, 'Set BACKPIECE_API_BASE (full URL) or BACKPIECE_API_HOST for the bundled client API origin.')
+}
+
+export function archiveArgs({ host, bundle, team, version, build, apiBase = '' }, archive) {
   return ['-project', project, '-scheme', 'Backpiece', '-configuration', 'Release',
-    '-destination', 'generic/platform=iOS', '-archivePath', archive, `BACKPIECE_HOST=${host}`,
+    '-destination', 'generic/platform=iOS', '-archivePath', archive,
+    'BACKPIECE_BUNDLE_MODE=local', 'BACKPIECE_HOST=',
+    `BACKPIECE_API_BASE=${apiBase}`, `BACKPIECE_API_HOST=${host}`,
     `PRODUCT_BUNDLE_IDENTIFIER=${bundle}`, `DEVELOPMENT_TEAM=${team}`, `CURRENT_PROJECT_VERSION=${build}`,
     `MARKETING_VERSION=${version}`, 'CODE_SIGN_STYLE=Automatic', 'archive']
 }

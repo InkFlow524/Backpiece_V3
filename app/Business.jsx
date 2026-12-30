@@ -22,7 +22,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { Avatar, Modal, Upload, useApp } from './ui'
+import { Avatar, Modal, Upload, useApp, BpImg } from './ui'
 import Assistant from './Assistant'
 import { financePeriod, filterFinance, formatCents } from '../lib/finance.mjs'
 import { commercialReport } from '../lib/finance/studio.mjs'
@@ -99,7 +99,7 @@ function StudioCover({ studio, compact }) {
   const cover = studio.image || work[0]?.image
   return (
     <div className={`biz-cover ${compact ? 'biz-compact' : ''}`}>
-      {cover && <img src={cover} alt="" />}
+      {cover && <BpImg src={cover} alt="" />}
       <div className="biz-cover-body">
         <div className="biz-line">
           <Avatar user={byId(s.users, studio.id)} size={compact ? 40 : 60} />
@@ -487,7 +487,7 @@ function StudioPage() {
         <div className="biz-work">
           {work.map((post) => (
             <button key={post.id} onClick={() => go(`post/${post.id}`)}>
-              <img src={post.image} alt={post.title} loading="lazy" />
+              <BpImg src={post.image} alt={post.title} loading="lazy" />
               <span>{byId(s.users, post.author)?.name}</span>
             </button>
           ))}
@@ -867,7 +867,7 @@ function ProjectRow({ project, detail }) {
   return (
     <button className="biz-item biz-open" onClick={() => go(`project/${project.id}`)}>
       <span className="biz-line">
-        {project.image && <img className="biz-thumb" src={project.image} alt="" />}
+        {project.image && <BpImg className="biz-thumb" src={project.image} alt="" />}
         <span className="biz-detail">
           <strong>{project.title}</strong>
           <small>{byId(s.users, project.collector).name}</small>

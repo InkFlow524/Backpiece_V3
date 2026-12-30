@@ -12,7 +12,7 @@ import {
   ImagePlus,
   SquarePen,
 } from 'lucide-react'
-import { useApp, Avatar, Byline, Name, Follow, Modal, Tabs, Empty, Upload, relative } from './ui'
+import { useApp, Avatar, Byline, Name, Follow, Modal, Tabs, Empty, Upload, relative, BpImg } from './ui'
 import { Grid, BoardForm, Share } from './Gallery'
 import Community, { CommunityProfile } from './Community'
 import { SafetyActions } from './Privacy'
@@ -299,7 +299,7 @@ function Profile() {
     <div className="profile stack">
       {cover && (
         <div className="cover">
-          <img src={cover} alt="" />
+          <BpImg src={cover} alt="" />
         </div>
       )}
       <div className="between profile-top">
@@ -454,7 +454,7 @@ function Boards({ owner }) {
                   .filter((p) => b.posts.includes(p.id))
                   .slice(0, 3)
                   .map((p) => (
-                    <img key={p.id} src={p.image} alt={p.title} />
+                    <BpImg key={p.id} src={p.image} alt={p.title} />
                   ))}
               </div>
               <div className="between">
