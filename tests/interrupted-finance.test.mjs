@@ -67,7 +67,10 @@ function device(t) {
   const document = { nodeType: 9, addEventListener: noop, removeEventListener: noop }
   const window = {
     ...document, document, HTMLIFrameElement: class {}, __BACKPIECE_API_ORIGIN__: origin,
-    webkit: { messageHandlers: { backpiece: { postMessage: async () => ({ token: user.token }) } } },
+    webkit: { messageHandlers: { backpiece: { postMessage: async message => {
+      if (message.action === 'sessionWrite') user = { ...user, token: message.token }
+      return { ok: true, token: user.token }
+    } } } },
   }
   document.defaultView = window
   const localStorage = {
@@ -98,7 +101,11 @@ function device(t) {
     const send = async () => {
       const response = await POST(new NextRequest(url, options))
       entry.status = response.status
-      entry.result = (await response.clone().json()).result
+      const data = await response.clone().json()
+      entry.result = data.result
+      entry.unchanged = data.unchanged
+      entry.revision = data.revision
+      entry.viewer = data.viewer
       return response
     }
     if (type === 'client.operationStatus' && fault === 'offline') throw new Interruption('Lookup offline')
@@ -151,6 +158,7 @@ function device(t) {
   }
   return {
     mount, submit, requests, notices, deliver: () => deliver(),
+    reconnect: () => run(() => client.reconnect()),
     review: write => run(() => client.acknowledge(write.requestId)),
     get state() { return client.s },
     outcome: write => client.recovery.find(item => item.requestId === write.requestId),
@@ -288,6 +296,56 @@ test('switching artists isolates pending work without making a lost manual tip r
   const second = await phone.submit('finance.record', { ...tip, amountCents: 700 })
   assert.notEqual(second.requestId, first.requestId)
   assert.deepEqual((await read()).projects[0].ledger.map(line => line.tipCents), [10000, 700])
+})
+
+test('Reconnect checks an unknown ID even if the Artist snapshot is unchanged', async t => {
+  const demo = await api(null, 'demo', { role: 'artist' })
+  const artist = { id: demo.state.me, token: demo.mobileSession }
+  const phone = device(t)
+  await phone.mount(artist)
+  const first = await phone.submit('commercial.expense', expense(''), 'lose')
+  await phone.mount(artist, 'offline')
+  assert.equal(phone.outcome(first).status, 'unknown')
+  const before = phone.requests.length
+  await phone.reconnect()
+  const checked = phone.requests.slice(before)
+  assert.equal(checked[0].unchanged, true)
+  assert.deepEqual(checked.map(r => r.type), ['open', 'client.operationStatus'])
+  assert.equal(checked[1].requestId, first.requestId)
+  assert.equal(phone.outcome(first).status, 'succeeded')
+  assert.equal(phone.state.me, 'artist')
+  assert.equal(phone.requests.filter(r => r.type === 'commercial.expense').length, 1)
+  const poll = await phone.submit('open', { since: checked[1].revision })
+  assert.equal(poll.unchanged, true)
+  assert.equal(phone.requests.at(-1), poll, 'an idle poll must not start more lookups')
+})
+
+test('in-place bundled login checks only the returning account after session rotation', async t => {
+  const { artist, buyer, id, phone, read } = await fixture(t)
+  const tip = { id, kind: 'tip', method: 'cash', amountCents: 10000, note: 'Manual tip' }
+  await phone.mount(artist)
+  const scope = phone.state.financialAccount
+  const first = await phone.submit('finance.record', tip, 'lose')
+  await phone.mount(buyer)
+  assert.equal(phone.outcome(first), undefined)
+  const block = await phone.submit('stripe.pay', payment(id, 'hours', 18000, 1, { minutes: 60 }), 'lose')
+  assert.equal(block.status, 200)
+  const before = phone.requests.length
+  await phone.submit('login', { email: artist.email, password: artist.password })
+  assert.equal(phone.state.me, artist.id)
+  assert.equal(phone.state.financialAccount, scope)
+  const checked = phone.requests.slice(before)
+  assert.deepEqual(checked.map(r => r.type), ['login', 'client.operationStatus'])
+  assert.notEqual(checked[0].viewer, artist.viewer)
+  assert.equal(checked[1].viewer, checked[0].viewer)
+  assert.equal(checked[1].requestId, first.requestId)
+  assert.equal(phone.outcome(first).status, 'succeeded')
+  assert.equal(phone.outcome(block), undefined)
+  assert.equal(await phone.submit('finance.record', tip), undefined)
+  assert.deepEqual((await read()).projects[0].ledger.map(line => line.tipCents), [10000, 0])
+  await phone.mount(buyer)
+  assert.equal(phone.outcome(block).status, 'succeeded')
+  assert.equal(phone.outcome(first), undefined)
 })
 
 test('a recorded decline is not a saved payment', async t => {

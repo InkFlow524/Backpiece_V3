@@ -27,7 +27,7 @@ export default function useSessionRefresh(toast, resetPage, confirmSeparate) {
   const actor = snapshot?.state?.me
   const account = snapshot?.account
 
-  async function act(type, fields = {}, onError = toast) {
+  async function act(type, fields = {}, onError = toast, { checkUnchanged = false } = {}) {
     const sync = lane.current
     const reading = type === 'open'
     const lookup = type === 'client.operationStatus'
@@ -100,7 +100,8 @@ export default function useSessionRefresh(toast, resetPage, confirmSeparate) {
       if (reading && data?.unchanged) {
         if (generationAtStart !== sync.generation) return null
         sync.revision = data.revision
-        if (!fields.since) setCheck(n => n + 1)
+        // An unchanged projection says nothing about a failed ID lookup.
+        if (!fields.since || checkUnchanged) setCheck(n => n + 1)
         return
       }
       if (!data?.state?.me || !data.viewer || ((write || lookup) &&
@@ -156,6 +157,10 @@ export default function useSessionRefresh(toast, resetPage, confirmSeparate) {
         if (sync.pending) {
           sync.pending = false
           refresh(true)
+        } else if (isBundledClient() && viewer !== sync.viewer) {
+          // flushSync ran the returning viewer's effect while the login was
+          // still writing. Check that account once after releasing the lane.
+          setCheck(n => n + 1)
         }
       }
     }
@@ -192,7 +197,7 @@ export default function useSessionRefresh(toast, resetPage, confirmSeparate) {
     sync.read = null
     sync.pending = false
     setError('')
-    act('open', { since: sync.revision }, setError)
+    act('open', { since: sync.revision }, setError, { checkUnchanged: true })
   })
   const invalidate = useEffectEvent(() => {
     const sync = lane.current
