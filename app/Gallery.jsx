@@ -26,6 +26,7 @@ import {
 import { useApp, Modal, Byline, Follow, Avatar, Tabs, Empty, relative, BpImg } from './ui'
 import { SafetyActions } from './Privacy'
 import ArtworkViewer from './ArtworkViewer'
+import { isBundledClient, publicWebOrigin } from '../lib/client-api.mjs'
 import { shareLink } from './platform.mjs'
 
 export function BoardForm({ post, board, done }) {
@@ -126,7 +127,9 @@ export function Share({ path, title }) {
     if (s.demo && id.length > 20)
       return toast('New demo work stays in this browser. Create an account to share publicly.')
     const key = kind === 'profile' ? s.users.find((u) => u.id === id).handle : id
-    const url = location.origin + (s.demo ? '/#' + path : `/share/${kind}/${key}`)
+    const { publicWebOrigin, isBundledClient } = await import('../lib/client-api.mjs')
+    const base = isBundledClient() ? publicWebOrigin() : location.origin
+    const url = base + (s.demo ? '/#' + path : `/share/${kind}/${key}`)
     try {
       if (await shareLink(title, url) === 'copied') toast('Link copied')
     } catch (e) {

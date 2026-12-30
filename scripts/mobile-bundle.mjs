@@ -35,7 +35,8 @@ async function copyTree(src, dest) {
 
 async function injectApiOrigin(htmlPath, origin) {
   let html = await readFile(htmlPath, 'utf8')
-  const tag = `<script>window.__BACKPIECE_API_ORIGIN__=${JSON.stringify(origin)};window.__BACKPIECE_CLIENT__="mobile"</script>`
+  const web = (process.env.BACKPIECE_WEB_ORIGIN || '').replace(/\/$/, '') || origin
+  const tag = `<script>window.__BACKPIECE_API_ORIGIN__=${JSON.stringify(origin)};window.__BACKPIECE_WEB_ORIGIN__=${JSON.stringify(web)};window.__BACKPIECE_CLIENT__="mobile"</script>`
   if (html.includes('__BACKPIECE_API_ORIGIN__')) return
   html = html.replace(/<head[^>]*>/i, (m) => `${m}${tag}`)
   await writeFile(htmlPath, html)

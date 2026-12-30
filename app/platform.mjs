@@ -1,4 +1,5 @@
 import { calendarEvent, calendarFile } from '../lib/scheduling/export.mjs'
+import { isBundledClient, publicWebOrigin } from '../lib/client-api.mjs'
 
 // WKScriptMessageHandlerWithReply is installed by the app. Don't infer support
 // from the user agent, and never retry a cancelled/failed sheet as a download.
@@ -40,7 +41,8 @@ export async function previewPDF(file, showInBrowser) {
 
 export async function shareLink(title, url) {
   const link = new URL(url)
-  if (link.origin !== location.origin || link.username || link.password || !/^https?:$/.test(link.protocol))
+  const allowed = isBundledClient() ? publicWebOrigin() : location.origin
+  if (link.origin !== allowed || link.username || link.password || !/^https?:$/.test(link.protocol))
     throw Error('Only Backpiece links can be shared.')
   if (hasBridge()) return send({ action: 'share', text: title, url })
   if (navigator.share) return navigator.share({ title, url })

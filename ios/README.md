@@ -8,14 +8,19 @@ Source of truth: committed `ios/Backpiece.xcodeproj` (regenerate with `xcodegen 
 
 | Configuration | Host |
 | --- | --- |
-| Debug (simulator) | `http://127.0.0.1:3000` when `BACKPIECE_HOST` is empty |
-| Release (remote) | **Required** exact public DNS hostname in `BACKPIECE_HOST` (no scheme, port, or path). App fails closed when missing or invalid. |
-| Release (local hybrid) | Set `BACKPIECE_BUNDLE_MODE=local`, `BACKPIECE_API_HOST` to the API hostname, and embed `ios/BackpieceWeb` from `npm run mobile:bundle` (after `npm run build`). UI loads from the app bundle; API traffic uses cross-origin `POST /api` with session cookies on the API host. |
+| Debug (simulator) | `http://127.0.0.1:3000` when `BACKPIECE_HOST` is empty and bundle mode is off |
+| Release | **Local hybrid only** — `Origin.configured` loads `BackpieceWeb/index.html` from the app bundle. No `BACKPIECE_HOST` remote workspace in Release builds. |
+| API origin | Production: `BACKPIECE_API_HOST` (hostname) or `BACKPIECE_API_BASE` (full URL). Loopback verification: `BACKPIECE_MOBILE_LOOPBACK=1 npm run mobile:bundle` injects `http://127.0.0.1:3000`. |
 
 ```bash
+npm run build
 BACKPIECE_API_HOST='api.example.com' npm run mobile:bundle
-xcodebuild ... BACKPIECE_BUNDLE_MODE=local BACKPIECE_API_HOST='api.example.com' ...
+# or debug-only loopback:
+BACKPIECE_MOBILE_LOOPBACK=1 npm run mobile:bundle
+xcodebuild ... BACKPIECE_BUNDLE_MODE=local BACKPIECE_API_BASE='https://api.example.com' ...
 ```
+
+Bundled clients authenticate with **Bearer tokens** stored in the **Keychain** (`sessionRead` / `sessionWrite` bridge actions). Web browsers still use HttpOnly cookies.
 
 Icons: `node ios/icons.mjs` (optional; assets are committed).
 
