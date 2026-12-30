@@ -387,7 +387,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				BACKPIECE_API_BASE = "";
+				BACKPIECE_API_BASE = "https://backpiece-api-production.up.railway.app";
 				BACKPIECE_API_HOST = "";
 				BACKPIECE_BUNDLE_MODE = local;
 				BACKPIECE_HOST = "";
@@ -461,7 +461,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = local.backpiece.app;
+				PRODUCT_BUNDLE_IDENTIFIER = app.backpiece.app;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

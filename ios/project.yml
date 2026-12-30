@@ -22,6 +22,7 @@ settings:
     Release:
       BACKPIECE_BUNDLE_MODE: local
       BACKPIECE_HOST: ""
+      BACKPIECE_API_BASE: "https://backpiece-api-production.up.railway.app"
 targets:
   Backpiece:
     platform: iOS
@@ -57,6 +58,7 @@ targets:
           CODE_SIGN_ENTITLEMENTS: Backpiece/Debug.entitlements
         Release:
           CODE_SIGN_ENTITLEMENTS: Backpiece/Release.entitlements
+          PRODUCT_BUNDLE_IDENTIFIER: app.backpiece.app
     info:
       path: Backpiece/Info.plist
       properties:
