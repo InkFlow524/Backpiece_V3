@@ -1,0 +1,51 @@
+.bp-wordmark {
+  display: block;
+  width: 180px;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  object-fit: contain;
+}
+
+:is(a, button).bp-wordmark {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 4px;
+}
+
+.bp-wordmark > img {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.bp-wordmark--auth {
+  width: min(72vw, 288px);
+}
+
+.bp-wordmark--menu {
+  width: 160px;
+}
+
+.bp-wordmark--share {
+  width: clamp(120px, 42vw, 180px);
+}
+
+@media (max-width: 1240px) {
+  .bp-wordmark--header {
+    width: 160px;
+  }
+}
+
+@media (max-width: 880px) {
+  /* Share the remaining row with the menu and optional demo switcher. */
+  .brand-area:has(> .bp-wordmark--header) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .bar:has(.bp-wordmark--header) .bar-actions {
+    flex-shrink: 0;
+  }
+}

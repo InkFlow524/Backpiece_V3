@@ -1,0 +1,354 @@
+.page-schedule {
+  container: schedule / inline-size;
+}
+.sc-root {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sc-nav {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+  min-height: 46px;
+}
+.sc-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 13px 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.sc-nav button.sc-selected {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+.sc-head h1 {
+  margin-bottom: 6px;
+}
+.sc-segments {
+  display: inline-flex;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 3px;
+}
+.sc-segments button {
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.sc-segments button[aria-pressed='true'] {
+  background: var(--panel);
+  color: var(--ink);
+}
+.sc-toolbar {
+  gap: 12px;
+}
+.sc-toolbar-filters {
+  gap: 10px;
+}
+.sc-toolbar-actions select {
+  flex: 1 1 205px;
+}
+.sc-calendar {
+  display: grid;
+  gap: 8px;
+  padding: clamp(8px, 1.6vw, 18px);
+}
+.sc-calendar-head strong {
+  font-size: 18px;
+}
+.sc-weekdays,
+.sc-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.sc-weekdays span {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.sc-day {
+  min-height: 44px;
+  height: clamp(44px, 7dvh, 68px);
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  position: relative;
+  font-weight: 700;
+}
+.sc-day i {
+  position: absolute;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.sc-day.sc-today span {
+  color: var(--accent);
+}
+.sc-day.sc-focus {
+  border-color: var(--accent);
+  background: #2a1d19;
+}
+.sc-day.sc-out {
+  opacity: 0.45;
+}
+.sc-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.sc-week-strip button {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: 10px 1px;
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  position: relative;
+}
+.sc-week-strip button.sc-focus {
+  border-color: var(--accent);
+}
+.sc-week-strip i {
+  position: absolute;
+  bottom: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.sc-list {
+  gap: 14px;
+}
+.sc-appointment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.sc-appointment-head {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sc-appointment-body {
+  gap: 6px;
+}
+.sc-date-chip {
+  width: 52px;
+  text-align: center;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 8px 6px;
+  flex: none;
+}
+.sc-date-chip span {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.sc-date-chip strong {
+  font-size: 20px;
+  line-height: 1;
+}
+.sc-person {
+  flex: 1 1 145px;
+  min-width: 0;
+}
+.sc-person small {
+  display: block;
+}
+.sc-pill {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sc-pill-pending {
+  color: #ffb38c;
+}
+.sc-actions {
+  gap: 8px;
+}
+.sc-form {
+  gap: 14px;
+}
+.sc-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sc-length {
+  align-items: end;
+}
+.sc-openings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sc-openings button {
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sc-openings button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.sc-repeat summary {
+  cursor: pointer;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sc-error {
+  color: #ff8d7b;
+}
+.sc-zone {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sc-settings .sc-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.sc-fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+.sc-fieldset legend {
+  padding: 0 6px;
+  font-weight: 750;
+}
+.sc-toolbar-actions {
+  width: 100%;
+}
+.sc-toolbar-actions:empty {
+  display: none;
+}
+.sc-form .sc-segments button {
+  flex: 1;
+}
+.sc-form input:is([type='date'], [type='time']),
+.sc-settings input:is([type='date'], [type='time']) {
+  min-height: 46px;
+  max-width: 100%;
+}
+@media (max-width: 880px), (any-pointer: coarse) {
+  .sc-segments button, .sc-openings button, .sc-repeat summary {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .sc-segments button {
+    padding-inline: 10px;
+  }
+}
+/* Measure available space after the sidebar, split-view resize and safe edges. */
+@container schedule (min-width: 624px) {
+  .sc-root:has(.sc-calendar) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .sc-root > :not(.sc-calendar, .sc-list) {
+    grid-column: 1 / -1;
+  }
+  .sc-calendar {
+    position: sticky;
+    top: calc(var(--top) + 12px);
+  }
+}
+@container schedule (max-width: 800px) {
+  .sc-week-strip, .sc-month-grid, .sc-weekdays {
+    gap: 3px;
+  }
+  .sc-day, .sc-week-strip button {
+    border-radius: 8px;
+  }
+  .sc-day {
+    height: 44px;
+  }
+  .sc-appointment {
+    padding: 14px;
+  }
+}
+@container schedule (max-width: 535px) {
+  .sc-segments button {
+    padding-inline: 6px;
+  }
+  .sc-toolbar-filters, .sc-head > .row {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .sc-toolbar-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sc-toolbar-actions > select {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+  .sc-toolbar-actions > .primary {
+    grid-row: 2;
+    grid-column: 1;
+    padding-inline: 8px;
+  }
+  .sc-toolbar-actions > .ghost {
+    padding-inline: 10px;
+  }
+  .sc-nav button svg {
+    display: none;
+  }
+  .sc-nav {
+    gap: 14px;
+  }
+  .sc-week-strip small {
+    font-size: 10px;
+  }
+}
+@media (max-width: 430px) {
+  .sc-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 360px) {
+  .sc-toolbar-filters .sc-segments, .sc-head .sc-segments {
+    width: 100%;
+  }
+  .sc-segments button {
+    flex: 1;
+  }
+  .sc-settings .sc-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
