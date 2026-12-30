@@ -75,11 +75,43 @@ test('trusted domain changes select recipients without using private drafts or m
     })
   }), ['payment', 'payment'])
   assert.deepEqual(changed(() => { p.sessions.push({ id: 's', created: when(0) }) }), ['balance', 'checkin', 'healed'])
-  assert.deepEqual(changed(() => { s.posts.push({ id: 'f', kind: 'flash', privacy: 'followers', author: artist.id }) }), ['flash'])
+  assert.deepEqual(changed(() => {
+    s.posts.push({
+      id: 'f', kind: 'flash', privacy: 'followers', author: artist.id, image: '/flash/fixture.webp',
+    })
+  }), ['flash'])
   assert.ok(visible(s, collector.id, 'flash', 'post/f', 'f'))
+  assert.deepEqual(changed(() => {}), [])
+  const pendingSrc = '/api/media/pending-flash'
+  s.uploads = [{ id: 'up-f', owner: artist.id, src: pendingSrc, purpose: 'post', publicApproved: false }]
+  assert.deepEqual(changed(() => {
+    s.posts.push({ id: 'fp', kind: 'flash', privacy: 'followers', author: artist.id, image: pendingSrc })
+  }), [])
+  assert.ok(!visible(s, collector.id, 'flash', 'post/fp', 'fp'))
+  const late = { id: crypto.randomUUID(), role: 'collector', handle: 'late', followers: [] }
+  s.users.push(late)
+  artist.followers.push(late.id)
+  s.blocks = [{ owner: late.id, user: artist.id }]
+  assert.deepEqual(changed(() => { s.uploads[0].publicApproved = true }), ['flash'])
+  s.blocks = []
+  assert.ok(visible(s, collector.id, 'flash', 'post/fp', 'fp'))
+  assert.deepEqual(changed(() => { s.uploads[0].withdrawn = when(0) }), [])
+  assert.ok(!visible(s, collector.id, 'flash', 'post/fp', 'fp'))
+  assert.ok(!changed(() => { p.timeline.push({ id: 'noop-flash-guard' }) }).includes('flash'))
+  artist.followers = []
+  assert.deepEqual(changed(() => {
+    s.posts.push({
+      id: 'hist', kind: 'flash', privacy: 'followers', author: artist.id, image: '/flash/hist.webp',
+    })
+  }), [])
+  assert.deepEqual(changed(() => { artist.followers.push(collector.id) }), [])
+  assert.deepEqual(changed(() => { artist.followers.push(late.id) }), [])
   s.blocks = [{ owner: collector.id, user: artist.id }]
   assert.ok(!visible(s, collector.id, 'flash', 'post/f', 'f'))
   assert.ok(!visible(s, collector.id, 'project', 'project/p'))
+  assert.deepEqual(changed(() => { s.blocks = [] }), [])
+  assert.ok(!changed(() => {}).includes('flash'))
+  assert.ok(visible(s, collector.id, 'flash', 'post/f', 'f'))
   s.waitlist.push({ id: 'w', owner: artist.id, client: 'other', joinedBy: 'other' })
   const item = { id: 'a', status: 'pending', start: when(48) }
   assert.deepEqual(changed(() => p.appointments.push(item), collector), ['request'])

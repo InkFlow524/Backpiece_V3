@@ -4,11 +4,11 @@ import XCTest
 final class BackpieceJourneyUITests: XCTestCase {
     private var app = XCUIApplication()
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchEnvironment.removeValue(forKey: "BACKPIECE_TEST_HOST")
-        try XCTSkipIf(!Self.serverUp(), "Start backend on 127.0.0.1:3000")
+        try await Self.requireAPI()
     }
 
     func testArtistFinanceReportPreviewAndExportCancel() throws {
@@ -23,10 +23,10 @@ final class BackpieceJourneyUITests: XCTestCase {
         tapQuickLookDone()
         XCTAssertTrue(waitForQLDismissed(timeout: 15), "Quick Look should dismiss")
         ensureReportsModalOpen()
-        _ = waitForReportExportReady(timeout: 20)
+        XCTAssertTrue(waitForReportExportReady(timeout: 20), "PDF export ready")
         tapLabeledControl("PDF")
         XCTAssertTrue(dismissExportPicker(timeout: 30), "Files export sheet should cancel safely")
-
+        XCTAssertTrue(reportsModalVisible(timeout: 10), "Cancel returns to Reports")
         closeTopDialog()
     }
 
@@ -75,55 +75,60 @@ final class BackpieceJourneyUITests: XCTestCase {
         try launchArtist()
         tapFinance()
         XCTAssertTrue(app.staticTexts["Finance"].waitForExistence(timeout: 15), "Finance before relaunch")
+        // Stay through an 8-second idle refresh. Studio also has Finance, but not Invoices.
+        let invoices = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Invoices'")).firstMatch
+        XCTAssertTrue(invoices.waitForExistence(timeout: 10), "Artist invoices before refresh")
+        XCTAssertFalse(invoices.waitForNonExistence(timeout: 10), "Artist invoices disappeared on refresh")
 
         app.terminate()
         app.launch()
         XCTAssertTrue(waitForShell(timeout: 55), "Shell after relaunch")
-        XCTAssertTrue(app.buttons["Workspace"].waitForExistence(timeout: 30),
-                      "Artist quick access should restore from persistent WebKit store")
+        assertArtistWorkspace()
         if UIDevice.current.userInterfaceIdiom != .pad {
             XCTAssertFalse(app.buttons["Home"].waitForExistence(timeout: 2),
                            "Relaunch should not revert to collector home")
         }
         tapFinance()
         XCTAssertTrue(app.staticTexts["Finance"].waitForExistence(timeout: 15), "Finance after relaunch")
+        XCTAssertTrue(invoices.waitForExistence(timeout: 10), "Artist invoices after relaunch")
+    }
+
+    func testDemoRoleChanges() throws {
+        try launchArtist()
+        for role in ["Studio owner", "Collector", "Artist"] {
+            selectDemo(role)
+            let menu = app.buttons["Menu"]
+            if menu.exists { menu.tap() }
+            XCTAssertTrue(app.buttons["Demo · \(role)"].waitForExistence(timeout: 10), "Active demo role: \(role)")
+            if app.buttons["Close"].exists { app.buttons["Close"].tap() }
+        }
+        assertArtistWorkspace()
     }
 
     private func launchArtist() throws {
         app.launch()
         XCTAssertTrue(waitForShell(timeout: 55), "Backpiece shell should load")
-        chooseDemoArtist()
-        XCTAssertTrue(app.buttons.matching(
-            NSPredicate(format: "label == 'Finance' OR label == 'Workspace'")
-        ).firstMatch.waitForExistence(timeout: 25), "Artist dock after demo selection")
+        selectDemo("Artist")
+        assertArtistWorkspace()
     }
 
-    private func chooseDemoArtist() {
-        if artistSessionVisible(timeout: 2) { return }
+    private func selectDemo(_ role: String) {
+        let demo = app.buttons.matching(NSPredicate(format: "label == 'Demo' OR label BEGINSWITH 'Demo · '")).firstMatch
+        XCTAssertTrue(demo.waitForExistence(timeout: 12), "Demo account switcher")
+        demo.tap()
+        let option = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", role, role + " ")).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 12), "Demo \(role) option")
+        option.tap()
+        XCTAssertTrue(option.waitForNonExistence(timeout: 12), "Demo picker closed")
+    }
 
-        if app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Demo'")).firstMatch.waitForExistence(timeout: 4) {
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Demo'")).firstMatch.tap()
-        } else if app.buttons["Your account"].waitForExistence(timeout: 4) {
-            app.buttons["Your account"].tap()
-        } else if app.buttons["Menu"].waitForExistence(timeout: 4) {
-            app.buttons["Menu"].tap()
-            app.buttons["Your account"].tap()
+    private func assertArtistWorkspace() {
+        XCTAssertTrue(app.buttons["Workspace"].waitForExistence(timeout: 15), "Workspace quick access")
+        app.buttons["Workspace"].tap()
+        XCTAssertTrue(app.buttons["New project"].waitForExistence(timeout: 15), "Artist-only new project")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertTrue(app.buttons["Demo · Artist"].exists, "Artist sidebar account")
         }
-
-        let artist = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Artist'")).firstMatch
-        XCTAssertTrue(artist.waitForExistence(timeout: 15), "Demo artist option")
-        artist.tap()
-
-        let ready = app.buttons["Workspace"].waitForExistence(timeout: 25)
-            || app.staticTexts["Schedule"].waitForExistence(timeout: 5)
-        XCTAssertTrue(ready, "Artist workspace after demo switch")
-    }
-
-    private func artistSessionVisible(timeout: TimeInterval) -> Bool {
-        let ren = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Ren Ito'")).firstMatch
-        guard ren.waitForExistence(timeout: timeout) else { return false }
-        return app.buttons["Workspace"].exists
-            || app.buttons.matching(NSPredicate(format: "label == 'Finance' OR label == 'Projects'")).firstMatch.exists
     }
 
     private func openCalendar() {
@@ -202,40 +207,24 @@ final class BackpieceJourneyUITests: XCTestCase {
         while Date() < deadline {
             if app.navigationBars["Quick Look"].exists { return true }
             if app.otherElements["QLPreviewControllerView"].exists { return true }
-            if app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'backpiece-'")).firstMatch.exists { return true }
-            if app.buttons.matching(NSPredicate(format: "label == 'Done' OR label == 'Close'")).firstMatch.exists,
-               app.windows.count > 1 || app.navigationBars.count > 0 {
-                return true
-            }
+            if previewTitle.exists { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
         return false
     }
 
+    private var previewTitle: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'backpiece-'")).firstMatch
+    }
+
     private func dismissExportPicker(timeout: TimeInterval) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if app.sheets.firstMatch.exists {
-                for name in ["Cancel", "Close"] {
-                    let button = app.sheets.buttons[name]
-                    if button.exists { button.tap(); return true }
-                }
-                if app.sheets.navigationBars.buttons["Cancel"].exists {
-                    app.sheets.navigationBars.buttons["Cancel"].tap()
-                    return true
-                }
-            }
-            for name in ["Cancel", "Close"] {
-                let button = app.buttons[name]
-                if button.exists && button.isHittable { button.tap(); return true }
-            }
-            if app.navigationBars.buttons["Cancel"].exists {
-                app.navigationBars.buttons["Cancel"].tap()
-                return true
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-        }
-        return false
+        // The web dialog's Close button can remain hittable behind Files on iPad.
+        let save = app.navigationBars.buttons["Save"]
+        guard save.waitForExistence(timeout: timeout) else { return false }
+        let cancel = app.navigationBars.buttons["Cancel"]
+        guard cancel.waitForExistence(timeout: 5), cancel.isHittable else { return false }
+        cancel.tap()
+        return save.waitForNonExistence(timeout: 10)
     }
 
     private func waitForCalendarEditor(timeout: TimeInterval) -> Bool {
@@ -341,7 +330,7 @@ final class BackpieceJourneyUITests: XCTestCase {
     private func waitForQLDismissed(timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if !app.navigationBars["Quick Look"].exists && !app.otherElements["QLPreviewControllerView"].exists {
+            if !app.navigationBars["Quick Look"].exists && !app.otherElements["QLPreviewControllerView"].exists && !previewTitle.exists {
                 return true
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
@@ -352,7 +341,10 @@ final class BackpieceJourneyUITests: XCTestCase {
     private func tapQuickLookDone() {
         let deadline = Date().addingTimeInterval(12)
         while Date() < deadline {
-            if app.navigationBars["Quick Look"].buttons["Done"].exists {
+            let overlayDone = app.buttons["QLOverlayDoneButtonAccessibilityIdentifier"]
+            if overlayDone.exists {
+                overlayDone.tap()
+            } else if app.navigationBars["Quick Look"].buttons["Done"].exists {
                 app.navigationBars["Quick Look"].buttons["Done"].tap()
             } else if app.buttons["Done"].exists {
                 app.buttons["Done"].tap()
@@ -427,15 +419,23 @@ final class BackpieceJourneyUITests: XCTestCase {
         add(attachment)
     }
 
-    private static func serverUp() -> Bool {
-        let sem = DispatchSemaphore(value: 0)
-        var ok = false
-        let req = URLRequest(url: URL(string: "http://127.0.0.1:3000/")!, timeoutInterval: 3)
-        URLSession.shared.dataTask(with: req) { _, resp, _ in
-            ok = (resp as? HTTPURLResponse)?.statusCode == 200
-            sem.signal()
-        }.resume()
-        _ = sem.wait(timeout: .now() + 5)
-        return ok
+    private static func requireAPI() async throws {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:3000/api")!, timeoutInterval: 15)
+        request.httpMethod = "POST"
+        request.httpShouldHandleCookies = false
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("1", forHTTPHeaderField: "X-Backpiece")
+        request.setValue("mobile", forHTTPHeaderField: "X-Backpiece-Client")
+        request.setValue("backpiece-bundle://localhost", forHTTPHeaderField: "Origin")
+        request.httpBody = Data(#"{"type":"open"}"#.utf8)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, "Start the local API on 127.0.0.1:3000")
+        struct Snapshot: Decodable {
+            struct State: Decodable { let demo: Bool; let me: String }
+            let state: State
+            let viewer: String
+        }
+        let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
+        XCTAssertTrue(snapshot.state.demo && !snapshot.state.me.isEmpty && !snapshot.viewer.isEmpty, "Expected a demo snapshot")
     }
 }

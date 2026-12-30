@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { issueRegistrationInvite } from './acceptance-invite.mjs'
+import { approvePost, issueRegistrationInvite } from './acceptance-invite.mjs'
 
 const base = process.env.BASE_URL || 'http://localhost:3300'
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname))
@@ -102,6 +102,11 @@ try {
   await artist.locator('.detail-photo img').waitFor()
   await artist.reload()
   await artist.locator('.detail-photo img').evaluate((i) => i.decode())
+  const postId = new URL(artist.url()).hash.match(/^#post\/([^/]+)$/)?.[1]
+  await collector.reload()
+  await collector.locator('.page-feed .home-tabs').waitFor()
+  assert.equal(await button(collector, `Wild iris ${suffix}`).count(), 0)
+  await approvePost(base, postId)
   await collector.reload()
   await button(collector, `Wild iris ${suffix}`).click()
   await button(collector.locator('.detail'), 'Follow').click()

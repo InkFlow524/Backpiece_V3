@@ -32,6 +32,21 @@ targets:
         type: folder
         buildPhase: resources
         optional: true
+    postBuildScripts:
+      - name: Verify Release archive
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/../scripts/ios-archive-guard.mjs
+          - $(SRCROOT)/../scripts/ios-bundle-guard.mjs
+          - $(SRCROOT)/../scripts/testflight/release.mjs
+          - $(PROJECT_FILE_PATH)/project.pbxproj
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BackpieceWeb
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          if [ "$CONFIGURATION" = Release ] && [ "$ACTION" = install ]; then
+            export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+            exec node "$SRCROOT/../scripts/ios-archive-guard.mjs"
+          fi
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.backpiece.app

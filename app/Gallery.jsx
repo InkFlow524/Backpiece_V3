@@ -28,6 +28,7 @@ import { SafetyActions } from './Privacy'
 import ArtworkViewer from './ArtworkViewer'
 import { isBundledClient, publicWebOrigin } from '../lib/client-api.mjs'
 import { publicShareUrl } from '../lib/share-url.mjs'
+import { isCatalogSharePost, publicShareRoute } from '../lib/share-public.mjs'
 import { shareLink } from './platform.mjs'
 
 export function BoardForm({ post, board, done }) {
@@ -122,14 +123,16 @@ export function Share({ path, title }) {
   const { s, toast } = useApp()
   const [fallback, set] = useState('')
   async function share() {
-    const [kind, id] = path.split('/')
-    const post = s.posts.find((p) => p.id === id)
-    if (post?.privacy && post.privacy !== 'public') return toast('Only public posts can be shared by link.')
-    if (s.demo && id.length > 20)
-      return toast('New demo work stays in this browser. Create an account to share publicly.')
-    const key = kind === 'profile' ? s.users.find((u) => u.id === id).handle : id
-    const origin = isBundledClient() ? publicWebOrigin() : location.origin
-    const url = s.demo ? `${origin}/#${path}` : publicShareUrl(origin, `/share/${kind}/${key}`)
+    const route = publicShareRoute(s, path)
+    if (!route) {
+      const post = s.posts.find((p) => p.id === path.split('/')[1])
+      if (post?.privacy && post.privacy !== 'public') return toast('Only public posts can be shared by link.')
+      if (s.demo && post && !isCatalogSharePost(post))
+        return toast('New demo work stays in this browser. Create an account to share publicly.')
+      return toast('This link is not available to share.')
+    }
+    const origin = isBundledClient() ? publicWebOrigin() : window.location.origin
+    const url = publicShareUrl(origin, route)
     try {
       if (await shareLink(title, url) === 'copied') toast('Link copied')
     } catch (e) {

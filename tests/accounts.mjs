@@ -2,7 +2,7 @@
 import { request } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { issueRegistrationInvite, registrationFields } from './acceptance-invite.mjs'
+import { approvePost, issueRegistrationInvite, registrationFields } from './acceptance-invite.mjs'
 
 const origin = process.env.BASE_URL || 'http://localhost:3300'
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
@@ -104,6 +104,8 @@ try {
   const work = (await artist.act('create', post)).result.id
   assert.equal(await client.media(img), 404)
   await client.act('follow', { user: artist.id })
+  assert.equal(await client.media(img), 404, 'Following does not bypass media review')
+  await approvePost(origin, work)
   assert.equal(await client.media(img), 200)
   const publicImage = img.replace('/api/media/', '/api/public-image/')
   assert.equal(await demo.media(publicImage), 404)
@@ -157,6 +159,9 @@ try {
     })
   ).result.id
   const claim = { post: flash, price: 600, amount: 100, checkout: 'test' }
+  assert.equal(await client.media(design), 404)
+  await approvePost(origin, flash)
+  assert.equal(await client.media(design), 200)
   await client.act('project.claim', { ...claim, amount: 10 }, false)
   const collectors = [client, other]
   const race = await Promise.allSettled(collectors.map((b) => b.act('project.claim', claim)))

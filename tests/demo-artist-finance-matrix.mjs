@@ -32,11 +32,7 @@ async function scenario(deviceName, label) {
 
   async function waitShell(page) {
     await page.goto('/')
-    await page.locator('main.splash, main .content').first().waitFor({ timeout: 90000 })
-    if (await page.locator('main.splash').isVisible()) {
-      await page.getByRole('button', { name: 'Reconnect' }).waitFor({ state: 'hidden', timeout: 60000 }).catch(() => {})
-      await page.locator('main.splash .muted, main .content').first().waitFor({ timeout: 60000 })
-    }
+    await page.locator('main .content').waitFor({ timeout: 90000 })
   }
 
   async function openAccount(page) {
@@ -175,7 +171,6 @@ async function scenario(deviceName, label) {
     page = await relaunch.newPage()
     track(page)
     await waitShell(page)
-    await pickDemoArtist(page)
     await assertArtistVisible(page, 'relaunch')
     await menuFinance(page, 'relaunch')
     await relaunch.close()

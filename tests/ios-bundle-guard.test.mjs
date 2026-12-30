@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { readFileSync, writeFileSync } from 'node:fs'
 import {
   assertBundledApiOriginMatches,
   assertReleaseApiNotLoopback,
+  assertReleaseHybridReady,
   assertSourceBackpieceWeb,
   assertXcodeProjectEmbedsWeb,
   parseExplicitReleaseApiBase,
@@ -22,6 +23,7 @@ const verified = {
 
 test('Release API requires explicit BACKPIECE_API_BASE (no host-only fallback)', () => {
   assert.throws(() => parseExplicitReleaseApiBase({ BACKPIECE_API_HOST: 'api.example.com' }), /BACKPIECE_API_BASE/)
+  assert.throws(() => parseExplicitReleaseApiBase({ ...verified, BACKPIECE_API_BASE: 'api.verified-operator.example' }), /https/)
   assert.throws(
     () => parseExplicitReleaseApiBase({ BACKPIECE_API_BASE: 'https://api.backpiece.app' }),
     /sample or diagnostic/i,
@@ -33,6 +35,9 @@ test('Release API requires explicit BACKPIECE_API_BASE (no host-only fallback)',
 })
 
 test('Release rejects loopback API configuration', () => {
+  for (const host of ['localhost', '127.0.0.2', '[::1]', '[::ffff:127.0.0.1]']) {
+    assert.throws(() => parseExplicitReleaseApiBase({ ...verified, BACKPIECE_API_BASE: `https://${host}` }), /loopback/)
+  }
   assert.throws(
     () => assertReleaseApiNotLoopback({ BACKPIECE_API_BASE: 'http://127.0.0.1:3000' }),
     /loopback|https/i,
@@ -46,6 +51,26 @@ test('Release rejects loopback API configuration', () => {
     /BACKPIECE_MOBILE_LOOPBACK/i,
   )
   assert.doesNotThrow(() => assertReleaseApiNotLoopback(verified))
+})
+
+test('Release checks the copied UI, not just the source tree or manifest', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'backpiece-web-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const check = () => assertReleaseHybridReady(verified, folder)
+  assert.throws(check, /index.html/)
+  mkdirSync(join(folder, '_next/static/chunks'), { recursive: true })
+  writeFileSync(join(folder, '_next/static/chunks/main.js'), ' '.repeat(500_000))
+  const index = join(folder, 'index.html')
+  writeFileSync(index, '<script>window.__BACKPIECE_API_ORIGIN__="http://127.0.0.1:3000";</script>')
+  assert.throws(check, /bundle.json/)
+  const manifest = join(folder, 'bundle.json')
+  const apiOrigin = verified.BACKPIECE_API_BASE
+  writeFileSync(manifest, JSON.stringify({ apiOrigin, uiOrigin: 'https://site.example/' }))
+  assert.throws(check, /local UI origin/)
+  writeFileSync(manifest, JSON.stringify({ apiOrigin, uiOrigin: 'backpiece-bundle://localhost/' }))
+  assert.throws(check, /index.html does not match/)
+  writeFileSync(index, `<script>window.__BACKPIECE_API_ORIGIN__="${apiOrigin}";</script>`)
+  assert.equal(check(), apiOrigin)
 })
 
 test('source BackpieceWeb passes when mobile bundle exists', () => {

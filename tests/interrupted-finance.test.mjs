@@ -69,6 +69,7 @@ function device(t) {
     ...document, document, HTMLIFrameElement: class {}, __BACKPIECE_API_ORIGIN__: origin,
     webkit: { messageHandlers: { backpiece: { postMessage: async message => {
       if (message.action === 'sessionWrite') user = { ...user, token: message.token }
+      if (message.action === 'sessionClear') user = { ...user, token: '' }
       return { ok: true, token: user.token }
     } } } },
   }
@@ -102,6 +103,8 @@ function device(t) {
       const response = await POST(new NextRequest(url, options))
       entry.status = response.status
       const data = await response.clone().json()
+      entry.mobileRevoke = !!data.mobileRevoke
+      entry.issued = !!data.mobileSession
       entry.result = data.result
       entry.unchanged = data.unchanged
       entry.revision = data.revision
@@ -158,12 +161,35 @@ function device(t) {
   }
   return {
     mount, submit, requests, notices, deliver: () => deliver(),
+    hasCredential: token => !!token && user.token === token,
     reconnect: () => run(() => client.reconnect()),
     review: write => run(() => client.acknowledge(write.requestId)),
     get state() { return client.s },
     outcome: write => client.recovery.find(item => item.requestId === write.requestId),
   }
 }
+
+test('bundled demo role switches keep the same valid credential through refresh and remount', async t => {
+  const initial = await api(null, 'open')
+  assert.equal(initial.state.me, 'collector')
+  const token = initial.mobileSession
+  const phone = device(t)
+  await phone.mount({ id: 'collector', token })
+  for (const role of ['artist', 'studio', 'collector', 'artist']) {
+    const change = await phone.submit('demo', { role })
+    assert.equal(change.status, 200)
+    assert.equal(change.result.role, role)
+    assert.equal(change.mobileRevoke, false)
+    assert.equal(change.issued, false)
+    assert.ok(phone.hasCredential(token))
+    await phone.reconnect()
+    assert.equal(phone.state.me, role)
+    assert.ok(phone.hasCredential(token))
+    await phone.mount({ id: role, token })
+  }
+  const replacement = await api({ token: uuid() }, 'demo', { role: 'artist' })
+  assert.ok(replacement.mobileSession && !replacement.mobileRevoke)
+})
 
 async function fixture(t, deposit = 0) {
   const artist = await register('artist'), buyer = await register('collector')

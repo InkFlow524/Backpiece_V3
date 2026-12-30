@@ -131,6 +131,7 @@
 			buildPhases = (
 				35ABF5E7B40AB3ABFD59F8C1 /* Sources */,
 				5A255E63D84071B74C4F19EA /* Resources */,
+				56997832B688D228CFD8B939 /* Verify Release archive */,
 			);
 			buildRules = (
 			);
@@ -236,6 +237,34 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		56997832B688D228CFD8B939 /* Verify Release archive */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../scripts/ios-archive-guard.mjs",
+				"$(SRCROOT)/../scripts/ios-bundle-guard.mjs",
+				"$(SRCROOT)/../scripts/testflight/release.mjs",
+				"$(PROJECT_FILE_PATH)/project.pbxproj",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BackpieceWeb",
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Verify Release archive";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"$CONFIGURATION\" = Release ] && [ \"$ACTION\" = install ]; then\n  export PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\"\n  exec node \"$SRCROOT/../scripts/ios-archive-guard.mjs\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		2E0862AE2C66689A0BEA640D /* Sources */ = {

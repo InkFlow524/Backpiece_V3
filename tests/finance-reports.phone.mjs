@@ -25,7 +25,7 @@ function collect(path, base) {
   if (file.endsWith('.css')) {
     styles.push(text)
     text = ''
-  } else if (file.endsWith('.mjs') || file.endsWith('.jsx')) {
+  } else if (/\.(mjs|jsx|js)$/.test(file) && !file.includes('node_modules')) {
     text = transformSync(text, {jsc:{target:'es2022',parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code
   }
   return code(file, text, dirname(file))
