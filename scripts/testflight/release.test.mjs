@@ -18,6 +18,8 @@ import {
 
 const env = {
   BACKPIECE_HOST: 'fixture.backpiece.com',
+  BACKPIECE_API_BASE: 'https://api.fixture.example',
+  BACKPIECE_RELEASE_API_DIAGNOSTIC: '1',
   PRODUCT_BUNDLE_IDENTIFIER: 'org.example.backpiece',
   DEVELOPMENT_TEAM: 'A123456789',
   CURRENT_PROJECT_VERSION: '42',
@@ -30,12 +32,14 @@ const info = {
 }
 
 test('release archive uses local bundle without a second public web host', () => {
-  const args = archiveArgs({ ...config, apiBase: 'https://api.fixture.example' }, '/tmp/x.xcarchive')
+  const args = archiveArgs(config, '/tmp/x.xcarchive')
   assert.ok(args.includes('BACKPIECE_BUNDLE_MODE=local'))
   const hostFlag = args.find((a) => a.startsWith('BACKPIECE_HOST='))
   assert.ok(hostFlag)
   assert.equal(hostFlag, 'BACKPIECE_HOST=')
   assert.ok(args.some(a => a.startsWith('BACKPIECE_API_BASE=')))
+  assert.equal(args.find(a => a.startsWith('BACKPIECE_API_HOST=')), 'BACKPIECE_API_HOST=api.fixture.example')
+  assert.ok(!args.some(a => a === 'BACKPIECE_API_HOST=fixture.backpiece.com'))
 })
 
 test('archived plist must use local UI and match configured API base', () => {
@@ -61,6 +65,15 @@ test('rejects malformed settings, simulator builds, and unsafe flags', () => {
   for (const host of ['', 'http://site.com', 'localhost', '127.0.0.1', 'a.local', 'a..com', 'test.com:80', 'a.com/path', 'a.com?q', 'example.com']) {
     assert.throws(() => settings({ ...env, BACKPIECE_HOST: host }), /BACKPIECE_HOST/)
   }
+  assert.throws(() => settings({ ...env, BACKPIECE_API_BASE: '' }), /BACKPIECE_API_BASE/)
+  assert.throws(
+    () => settings({ ...env, BACKPIECE_API_BASE: 'https://api.backpiece.app', BACKPIECE_RELEASE_API_DIAGNOSTIC: '' }),
+    /sample or diagnostic/i,
+  )
+  assert.throws(
+    () => settings({ ...env, BACKPIECE_API_BASE: 'https://fixture.backpiece.com', BACKPIECE_HOST: 'fixture.backpiece.com' }),
+    /marketing|BACKPIECE_HOST/i,
+  )
   for (const key of ['BACKPIECE_HOST', 'PRODUCT_BUNDLE_IDENTIFIER', 'DEVELOPMENT_TEAM', 'CURRENT_PROJECT_VERSION', 'MARKETING_VERSION']) {
     assert.throws(() => settings({ ...env, [key]: '' }))
   }
@@ -104,7 +117,7 @@ function fixture(t) {
     ...info,
     BackpieceBundleMode: 'local',
     BackpieceHost: '',
-    BackpieceAPIBase: config.apiBase || `https://${config.host}`,
+    BackpieceAPIBase: config.apiBase,
   }
   const tools = {
     readPlist: () => hybridPlist,

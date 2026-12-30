@@ -44,7 +44,8 @@ Optional web env on publish: `NEXT_PUBLIC_BACKPIECE_OPERATOR`, `NEXT_PUBLIC_BACK
 
 | Variable | Notes |
 | --- | --- |
-| `BACKPIECE_HOST` | Hostname only |
+| `BACKPIECE_API_BASE` | **Required.** Verified HTTPS API origin only (e.g. `https://api.your-operator.example`). Not `BACKPIECE_HOST`, not Apple bundle id / `app.backpiece.app`, not repo test defaults. Re-run `npm run mobile:bundle` with the same value before archive. |
+| `BACKPIECE_HOST` | Marketing / legal site hostname only (privacy & support URLs in App Store Connect) — **not** API traffic |
 | `PRODUCT_BUNDLE_IDENTIFIER` | Matches app record |
 | `DEVELOPMENT_TEAM` | 10-character team ID |
 | `MARKETING_VERSION` | Matches Xcode (default **3.0** in `ios/project.yml`; `1.0.0` also valid) |

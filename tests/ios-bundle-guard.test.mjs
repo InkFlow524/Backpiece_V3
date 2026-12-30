@@ -9,27 +9,43 @@ import {
   assertReleaseApiNotLoopback,
   assertSourceBackpieceWeb,
   assertXcodeProjectEmbedsWeb,
-  parseReleaseApiBase,
+  parseExplicitReleaseApiBase,
 } from '../scripts/ios-bundle-guard.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const pbx = join(root, 'ios/Backpiece.xcodeproj/project.pbxproj')
 
-test('parseReleaseApiBase prefers BACKPIECE_API_BASE', () => {
-  assert.equal(parseReleaseApiBase({ BACKPIECE_API_BASE: 'https://api.example.com/' }), 'https://api.example.com')
-  assert.equal(parseReleaseApiBase({ BACKPIECE_API_HOST: 'api.example.com' }), 'https://api.example.com')
+const verified = {
+  BACKPIECE_API_BASE: 'https://api.verified-operator.example',
+  BACKPIECE_RELEASE_API_DIAGNOSTIC: '1',
+}
+
+test('Release API requires explicit BACKPIECE_API_BASE (no host-only fallback)', () => {
+  assert.throws(() => parseExplicitReleaseApiBase({ BACKPIECE_API_HOST: 'api.example.com' }), /BACKPIECE_API_BASE/)
+  assert.throws(
+    () => parseExplicitReleaseApiBase({ BACKPIECE_API_BASE: 'https://api.backpiece.app' }),
+    /sample or diagnostic/i,
+  )
+  assert.equal(
+    parseExplicitReleaseApiBase(verified),
+    'https://api.verified-operator.example',
+  )
 })
 
 test('Release rejects loopback API configuration', () => {
   assert.throws(
     () => assertReleaseApiNotLoopback({ BACKPIECE_API_BASE: 'http://127.0.0.1:3000' }),
-    /loopback/i,
+    /loopback|https/i,
   )
   assert.throws(
-    () => assertReleaseApiNotLoopback({ BACKPIECE_API_HOST: 'api.example.com', BACKPIECE_MOBILE_LOOPBACK: '1' }),
+    () => assertReleaseApiNotLoopback({
+      BACKPIECE_API_BASE: 'https://api.verified-operator.example',
+      BACKPIECE_MOBILE_LOOPBACK: '1',
+      BACKPIECE_RELEASE_API_DIAGNOSTIC: '1',
+    }),
     /BACKPIECE_MOBILE_LOOPBACK/i,
   )
-  assert.doesNotThrow(() => assertReleaseApiNotLoopback({ BACKPIECE_API_BASE: 'https://api.example.com' }))
+  assert.doesNotThrow(() => assertReleaseApiNotLoopback(verified))
 })
 
 test('source BackpieceWeb passes when mobile bundle exists', () => {
@@ -50,9 +66,22 @@ test('bundled apiOrigin must match configured Release API', () => {
   const saved = readFileSync(manifest, 'utf8')
   try {
     const { apiOrigin } = JSON.parse(saved)
-    assert.doesNotThrow(() => assertBundledApiOriginMatches({ BACKPIECE_API_BASE: apiOrigin }))
+    if (/^https?:\/\/(127\.0\.0\.1|localhost)/.test(apiOrigin)) {
+      assert.throws(
+        () => assertBundledApiOriginMatches({ BACKPIECE_API_BASE: 'https://api.verified-operator.example', BACKPIECE_RELEASE_API_DIAGNOSTIC: '1' }),
+        /does not match/i,
+      )
+      return
+    }
+    assert.doesNotThrow(() => assertBundledApiOriginMatches({
+      BACKPIECE_API_BASE: apiOrigin,
+      BACKPIECE_RELEASE_API_DIAGNOSTIC: '1',
+    }))
     assert.throws(
-      () => assertBundledApiOriginMatches({ BACKPIECE_API_BASE: 'https://other.api.example' }),
+      () => assertBundledApiOriginMatches({
+        BACKPIECE_API_BASE: 'https://other.api.example',
+        BACKPIECE_RELEASE_API_DIAGNOSTIC: '1',
+      }),
       /does not match/i,
     )
   } finally {

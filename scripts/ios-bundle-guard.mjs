@@ -12,8 +12,70 @@ const pbx = join(root, 'ios/Backpiece.xcodeproj/project.pbxproj')
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|::1)(:\d+)?$/i
 
+/** Hostnames used in unit tests or docs — never valid for a real Release archive. */
+const DIAGNOSTIC_API_HOSTS = new Set([
+  'api.backpiece.app',
+  'app.backpiece.app',
+  'backpiece.app',
+  'local.backpiece.app',
+  'loopback.debug',
+  'fixture.backpiece.com',
+])
+
 export function requireValue(condition, message) {
   if (!condition) throw Error(message)
+}
+
+function apiHostLooksDiagnostic(hostname) {
+  const host = hostname.toLowerCase()
+  if (DIAGNOSTIC_API_HOSTS.has(host)) return true
+  if (LOOPBACK.test(host)) return true
+  const labels = host.split('.')
+  const suffix = labels.at(-1)
+  const suffix2 = labels.length >= 2 ? labels.slice(-2).join('.') : ''
+  if (['example', 'invalid', 'test', 'localhost', 'local', 'internal', 'onion'].includes(suffix)) return true
+  if (['example.com', 'example.org', 'example.net'].includes(suffix2)) return true
+  if (labels.some(label => label === 'fixture')) return true
+  return false
+}
+
+/** Release archives require an explicit HTTPS API base URL — never infer from marketing host or bundle id. */
+export function parseExplicitReleaseApiBase(env = process.env) {
+  const base = env.BACKPIECE_API_BASE?.trim()
+  requireValue(base, 'Set BACKPIECE_API_BASE to the verified HTTPS API origin (required at Release archive; not BACKPIECE_HOST or bundle id).')
+  requireValue(
+    !env.BACKPIECE_API_HOST?.trim() || env.BACKPIECE_API_HOST.trim() === new URL(base.startsWith('http') ? base : `https://${base}`).hostname,
+    'BACKPIECE_API_HOST must be empty or match the hostname in BACKPIECE_API_BASE — do not reuse BACKPIECE_HOST or a guessed API host.',
+  )
+  let url
+  try {
+    url = new URL(base.includes('://') ? base : `https://${base}`)
+  } catch {
+    throw Error('BACKPIECE_API_BASE must be a valid HTTPS URL.')
+  }
+  requireValue(url.protocol === 'https:', 'BACKPIECE_API_BASE must use https://.')
+  requireValue(url.pathname === '/' || url.pathname === '', 'BACKPIECE_API_BASE must be an origin only (no path).')
+  requireValue(!url.username && !url.password && !url.search && !url.hash, 'BACKPIECE_API_BASE must be an origin only.')
+  const origin = url.origin
+  requireValue(
+    !LOOPBACK.test(url.hostname) && url.hostname !== 'loopback.debug',
+    `Refusing Release with loopback API (${origin}).`,
+  )
+  requireValue(
+    env.BACKPIECE_MOBILE_LOOPBACK !== '1',
+    'Unset BACKPIECE_MOBILE_LOOPBACK for Release archive.',
+  )
+  if (!env.BACKPIECE_RELEASE_API_DIAGNOSTIC && apiHostLooksDiagnostic(url.hostname)) {
+    throw Error(
+      `BACKPIECE_API_BASE host (${url.hostname}) is a sample or diagnostic default, not a verified production API. Set a operator-verified API origin.`,
+    )
+  }
+  if (env.BACKPIECE_HOST?.trim() && env.BACKPIECE_HOST.trim() === url.hostname) {
+    throw Error(
+      'BACKPIECE_HOST is for marketing / App Store Connect URLs only. API traffic must use a separate verified BACKPIECE_API_BASE — do not point the app at the public web hostname.',
+    )
+  }
+  return origin.replace(/\/$/, '')
 }
 
 function directorySize(path) {
@@ -44,33 +106,14 @@ export function assertSourceBackpieceWeb({ minBytes = 500_000 } = {}) {
   return { bytes, index }
 }
 
+/** @deprecated for Release — use parseExplicitReleaseApiBase. Host-only config is not accepted for archive guards. */
 export function parseReleaseApiBase(env = process.env) {
-  const base = env.BACKPIECE_API_BASE?.trim()
-  if (base) return base.replace(/\/$/, '')
-  const host = env.BACKPIECE_API_HOST?.trim()
-  if (!host) return ''
-  if (host === 'loopback.debug') return 'http://127.0.0.1:3000'
-  return `https://${host}`
+  return parseExplicitReleaseApiBase(env)
 }
 
-/** Release archives must not ship debug loopback API endpoints. */
+/** Release archives must ship an explicit verified HTTPS API — no host-only or loopback fallbacks. */
 export function assertReleaseApiNotLoopback(env = process.env) {
-  const origin = parseReleaseApiBase(env)
-  requireValue(origin, 'Set BACKPIECE_API_BASE or BACKPIECE_API_HOST for Release.')
-  let url
-  try {
-    url = new URL(origin)
-  } catch {
-    throw Error('BACKPIECE_API_BASE must be a valid URL.')
-  }
-  requireValue(
-    !LOOPBACK.test(url.hostname) && url.hostname !== 'loopback.debug',
-    `Refusing Release with loopback API (${origin}). Use production API in BACKPIECE_API_BASE.`,
-  )
-  requireValue(
-    env.BACKPIECE_MOBILE_LOOPBACK !== '1',
-    'Unset BACKPIECE_MOBILE_LOOPBACK for Release archive.',
-  )
+  parseExplicitReleaseApiBase(env)
 }
 
 /** Committed/generated Xcode project must reference BackpieceWeb (XcodeGen embed). */
@@ -122,8 +165,7 @@ function normalizeApiOrigin(url) {
 
 /** Committed BackpieceWeb must target the same API origin as the Release archive (no stale loopback embed). */
 export function assertBundledApiOriginMatches(env = process.env) {
-  const expected = parseReleaseApiBase(env)
-  requireValue(expected, 'Set BACKPIECE_API_BASE or BACKPIECE_API_HOST for Release.')
+  const expected = parseExplicitReleaseApiBase(env)
   const manifest = join(webRoot, 'bundle.json')
   requireValue(existsSync(manifest), 'Missing ios/BackpieceWeb/bundle.json — run npm run mobile:bundle after npm run build.')
   let apiOrigin

@@ -13,12 +13,19 @@ const distDir = process.env.BACKPIECE_OUTPUT || '.next'
 const out = join(root, 'ios/BackpieceWeb')
 const loopback = process.env.BACKPIECE_MOBILE_LOOPBACK === '1'
 const apiOrigin = (process.env.BACKPIECE_API_ORIGIN || '').replace(/\/$/, '')
+const apiBase = process.env.BACKPIECE_API_BASE?.trim()
 const apiHost = process.env.BACKPIECE_API_HOST?.trim()
 
 function resolveApiOrigin() {
   if (apiOrigin) return apiOrigin
+  if (apiBase) {
+    const url = new URL(apiBase.includes('://') ? apiBase : `https://${apiBase}`)
+    return url.origin.replace(/\/$/, '')
+  }
   if (loopback) return 'http://127.0.0.1:3000'
-  if (!apiHost) throw Error('Set BACKPIECE_API_ORIGIN, BACKPIECE_MOBILE_LOOPBACK=1, or BACKPIECE_API_HOST.')
+  if (!apiHost) {
+    throw Error('Set BACKPIECE_API_BASE (preferred), BACKPIECE_API_ORIGIN, BACKPIECE_MOBILE_LOOPBACK=1, or BACKPIECE_API_HOST for bundle generation.')
+  }
   const labels = apiHost.split('.')
   if (!apiHost || labels.length < 2 || apiHost.length > 253) {
     throw Error('Set BACKPIECE_API_HOST to the lowercase API hostname only (no scheme).')
@@ -35,7 +42,7 @@ async function copyTree(src, dest) {
 
 async function injectApiOrigin(htmlPath, origin) {
   let html = await readFile(htmlPath, 'utf8')
-  const web = (process.env.BACKPIECE_WEB_ORIGIN || '').replace(/\/$/, '') || origin
+  const web = (process.env.BACKPIECE_WEB_ORIGIN || '').replace(/\/$/, '') || 'backpiece-bundle://localhost'
   const tag = `<script>window.__BACKPIECE_API_ORIGIN__=${JSON.stringify(origin)};window.__BACKPIECE_WEB_ORIGIN__=${JSON.stringify(web)};window.__BACKPIECE_CLIENT__="mobile"</script>`
   if (html.includes('__BACKPIECE_API_ORIGIN__')) return
   html = html.replace(/<head[^>]*>/i, (m) => `${m}${tag}`)

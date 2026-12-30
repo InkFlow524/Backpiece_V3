@@ -10,7 +10,7 @@ Source of truth: committed `ios/Backpiece.xcodeproj` (regenerate with `xcodegen 
 | --- | --- |
 | Debug (simulator) | `http://127.0.0.1:3000` when `BACKPIECE_HOST` is empty and bundle mode is off |
 | Release | **Local hybrid only** — `Origin.configured` loads `BackpieceWeb/index.html` from the app bundle. No `BACKPIECE_HOST` remote workspace in Release builds. |
-| API origin | Production: `BACKPIECE_API_HOST` (hostname) or `BACKPIECE_API_BASE` (full URL). Loopback verification: `BACKPIECE_MOBILE_LOOPBACK=1 npm run mobile:bundle` injects `http://127.0.0.1:3000`. |
+| API origin | Release: **`BACKPIECE_API_BASE`** (verified HTTPS origin). Bundle generation also accepts `BACKPIECE_API_HOST` or loopback: `BACKPIECE_MOBILE_LOOPBACK=1 npm run mobile:bundle` → `http://127.0.0.1:3000`. Never infer API from `BACKPIECE_HOST` or bundle id. |
 
 ```bash
 npm run build

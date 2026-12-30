@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import {
   assertArchivedAppContainsWeb,
   assertReleaseHybridReady,
+  parseExplicitReleaseApiBase,
 } from '../ios-bundle-guard.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -20,20 +21,21 @@ function requireValue(condition, message) {
 }
 
 export function settings(env) {
-  const { BACKPIECE_HOST: host, BACKPIECE_API_BASE: apiBase = '',
+  const { BACKPIECE_HOST: host,
     PRODUCT_BUNDLE_IDENTIFIER: bundle, DEVELOPMENT_TEAM: team,
     CURRENT_PROJECT_VERSION: build, MARKETING_VERSION: version } = env
   requireValue(host && host.length <= 253 && host.includes('.') &&
     host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) &&
     /^[a-z]/.test(host.split('.').at(-1)) &&
     !/(^|\.)(localhost|local|invalid|test|example|example\.(com|org|net))$/.test(host),
-  'Set BACKPIECE_HOST to the approved lowercase HTTPS hostname only (no scheme, port or path).')
+  'Set BACKPIECE_HOST to the approved lowercase HTTPS hostname only (no scheme, port or path). This is for App Store Connect / hosted legal pages — not the API.')
   requireValue(bundle && /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundle), 'Invalid PRODUCT_BUNDLE_IDENTIFIER.')
   requireValue(team && /^[A-Z0-9]{10}$/.test(team), 'Invalid DEVELOPMENT_TEAM.')
   requireValue(version && /^\d+(?:\.\d+){1,2}$/.test(version),
     'Use MARKETING_VERSION like the Xcode project (e.g. 3.0 or 1.0.0).')
   requireValue(build && /^[1-9]\d{0,3}(?:\.\d{1,2}){0,2}$/.test(build), 'Use a unique numeric CURRENT_PROJECT_VERSION.')
-  return { host, apiBase: apiBase.trim(), bundle, team, build, version }
+  const apiBase = parseExplicitReleaseApiBase(env)
+  return { host, apiBase, bundle, team, build, version }
 }
 
 /** @returns {{ action: string, internalOnly: boolean, provision: boolean, audience: 'external' | 'internal-only' }} */
@@ -85,17 +87,23 @@ export function assertArchivedHybridPlist(info, config) {
     'Release archive must set BackpieceBundleMode=local (bundled UI only).')
   requireValue(!String(info.BackpieceHost || '').trim(),
     'Release archive must leave BackpieceHost empty so the app does not fall back to a remote web UI.')
-  const configured = (config.apiBase || `https://${config.host}`).replace(/\/$/, '')
+  const configured = config.apiBase.replace(/\/$/, '')
+  requireValue(configured, 'BACKPIECE_API_BASE is required for Release — there is no fallback to BACKPIECE_HOST or bundle id.')
   const embedded = String(info.BackpieceAPIBase || '').replace(/\/$/, '')
   requireValue(embedded && embedded === configured,
     `Archived BackpieceAPIBase (${embedded || '(empty)'}) must match configured release API (${configured}).`)
+  const apiHost = String(info.BackpieceAPIHost || '').trim()
+  const expectedHost = new URL(configured).hostname
+  requireValue(!apiHost || apiHost === expectedHost,
+    `Archived BackpieceAPIHost must be empty or ${expectedHost} (derived from BACKPIECE_API_BASE only).`)
 }
 
-export function archiveArgs({ host, bundle, team, version, build, apiBase = '' }, archive) {
+export function archiveArgs({ bundle, team, version, build, apiBase }, archive) {
+  const apiHost = new URL(apiBase).hostname
   return ['-project', project, '-scheme', 'Backpiece', '-configuration', 'Release',
     '-destination', 'generic/platform=iOS', '-archivePath', archive,
     'BACKPIECE_BUNDLE_MODE=local', 'BACKPIECE_HOST=',
-    `BACKPIECE_API_BASE=${apiBase}`, `BACKPIECE_API_HOST=${host}`,
+    `BACKPIECE_API_BASE=${apiBase}`, `BACKPIECE_API_HOST=${apiHost}`,
     `PRODUCT_BUNDLE_IDENTIFIER=${bundle}`, `DEVELOPMENT_TEAM=${team}`, `CURRENT_PROJECT_VERSION=${build}`,
     `MARKETING_VERSION=${version}`, 'CODE_SIGN_STYLE=Automatic', 'archive']
 }
@@ -206,7 +214,14 @@ export function release({ action, internalOnly, provision, audience }, dir, conf
     tools.run('xcodebuild', ...signing, '-exportArchive', '-archivePath', archive,
       '-exportPath', upload && internal ? join(dir, 'internal') : exported, '-exportOptionsPlist', plist)
   }
-  const hybridEnv = { ...process.env, BACKPIECE_API_BASE: config.apiBase, BACKPIECE_API_HOST: config.host }
+  requireValue(!process.env.BACKPIECE_RELEASE_API_DIAGNOSTIC,
+    'Unset BACKPIECE_RELEASE_API_DIAGNOSTIC before a real Release archive.')
+  const hybridEnv = {
+    ...process.env,
+    BACKPIECE_API_BASE: config.apiBase,
+    BACKPIECE_API_HOST: new URL(config.apiBase).hostname,
+    BACKPIECE_MOBILE_LOOPBACK: '',
+  }
   const guard = tools.assertHybridReady ?? (() => assertLocalReleaseBundle(hybridEnv))
   const archivedWeb = tools.assertArchivedWeb ?? assertArchivedAppContainsWeb
   if (action === 'archive') {
