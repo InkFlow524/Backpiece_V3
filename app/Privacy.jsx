@@ -244,6 +244,7 @@ function Account() {
   const { s, go, open } = useApp()
   const a = s.account
   const pending = s.privacy.deletion
+  const timeline = s.privacy.deletionTimeline
   return (
     <>
       {s.demo ? (
@@ -278,10 +279,26 @@ function Account() {
           </Panel>
         </>
       )}
-      <Panel title={pending ? 'Deletion pending' : 'Request account deletion'}>
-        <p className="muted">{pending === 'reviewing' ? 'Your profile is hidden while a reviewer checks retention. You can still cancel before erasure is approved.' :
-          pending ? 'Your profile is hidden. You can withdraw your request during review.' :
-          'We’ll hide your profile and remove community showcases, entries and badges. Those removals cannot be undone. This requests a manual review, not immediate erasure. A reviewer must approve before your account is erased.'}</p>
+      {s.account.admin && (
+        <Panel title="Moderation access">
+          <p className="muted">Review reports, photo takedowns, and deletion requests. Do not share queue details outside your operator team.</p>
+          <button type="button" className="btn" onClick={() => go('privacy/review')}>Open review queue</button>
+        </Panel>
+      )}
+      <Panel title={pending === 'completed' ? 'Account erased' : pending ? 'Deletion pending' : 'Request account deletion'}>
+        {timeline && (
+          <p className="muted">
+            Status: <strong>{timeline.status}</strong>
+            {timeline.requested && <> · requested {new Date(timeline.requested).toLocaleString()}</>}
+            {timeline.updated && timeline.updated !== timeline.requested &&
+              <> · last update {new Date(timeline.updated).toLocaleString()}</>}
+          </p>
+        )}
+        <p className="muted">{pending === 'completed' ? 'Your profile and social content were erased. Studio payment records tied to completed work may remain anonymized for bookkeeping.' :
+          pending === 'reviewing' ? 'Your profile is hidden while a reviewer checks retention. You can still cancel before erasure is approved.' :
+          pending === 'requested' ? 'Your profile is hidden. You can withdraw your request during review.' :
+          pending ? 'Your profile is hidden pending deletion review.' :
+          'We’ll hide your profile and remove community showcases, entries and badges. Those removals cannot be undone. This requests a manual review, not immediate erasure. A moderator must approve erasure in the review queue.'}</p>
         <Action type={pending ? 'account.cancelDeletion' : 'account.delete'} label={pending ? 'Cancel request' : 'Request deletion'}>
           {!s.demo && <Current />}
           <label className="check"><input type="checkbox" required />I confirm this {s.demo ? 'demo ' : ''}request.</label>
@@ -367,7 +384,7 @@ function Safety() {
 
 function Review() {
   const { s, go } = useApp()
-  const { queue, deletions } = s.privacy
+  const { queue, deletions, mediaQueue } = s.privacy
   return (
     <>
       {!s.demo && (
@@ -382,6 +399,20 @@ function Review() {
           </details>
         </Panel>
       )}
+      <Panel title="Public photo review">
+        <p className="muted">Member uploads need approval before they appear on the public feed or lightweight share pages. Catalog and demo imagery is unchanged.</p>
+        {!mediaQueue?.length && <small>No photos awaiting approval.</small>}
+        {mediaQueue?.map((r) => (
+          <article key={r.id} className="stack">
+            <strong>{r.title}</strong>
+            <p className="muted">Member {r.owner.slice(0, 8)} · post {r.postId?.slice(0, 8) || 'profile'}</p>
+            <div className="row">
+              <Action type="privacy.reviewMedia" fields={{ id: r.id, decision: 'approved' }} label="Approve" primary />
+              <Action type="privacy.reviewMedia" fields={{ id: r.id, decision: 'rejected' }} label="Reject" />
+            </div>
+          </article>
+        ))}
+      </Panel>
       <Panel title="Moderation">
         {!queue.length && <small>No reports to review.</small>}
         {queue.map((r) => (

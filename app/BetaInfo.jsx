@@ -41,7 +41,8 @@ function PrivacyNotice() {
         <h2>Visibility and deletion</h2>
         <p>In Privacy &amp; safety → Visibility, choose Members only to disable public links, limit messages or withdraw photo sharing. This doesn’t erase the upload or recall copies. Change delivery permissions in Notifications.</p>
         <p>Session cookies last up to 30 days. Inactive demos become eligible for cleanup after 30 days without updates and no remaining session. Signing out or removing the app doesn’t delete server records.</p>
-        <p>Privacy &amp; safety → Account → Request deletion hides your profile and queues manual review. A moderator must approve erasure; until then your account and records stay on file. Cancel anytime before erasure is approved. No deletion deadline or general retention period for registered accounts has been set for this beta.</p>
+        <p>Privacy &amp; safety → Account → Request deletion hides your profile immediately and shows status (requested → reviewing → completed). A designated moderator must approve erasure; you can cancel before completion. Erasure removes profile and social content; anonymized project payment records needed for studio bookkeeping may remain. This beta does not publish a fixed deletion timeline or guaranteed human response time.</p>
+        <p>New member photo posts are reviewed before they appear on the public feed or share links. Text is screened for severe harassment; moderators handle reports, blocks and takedowns in Privacy → Review (evaluator access only).</p>
       </section>
     </>
   )

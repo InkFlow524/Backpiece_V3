@@ -22,6 +22,8 @@ xcodebuild ... BACKPIECE_BUNDLE_MODE=local BACKPIECE_API_BASE='https://api.examp
 
 Bundled clients authenticate with **Bearer tokens** stored in the **Keychain** (`sessionRead` / `sessionWrite` bridge actions). Web browsers still use HttpOnly cookies.
 
+The shipped `BackpieceWeb` folder is served at a fixed app-local origin (`backpiece-bundle://localhost/`) via `WKURLSchemeHandler`, so Next’s root-absolute `/_next` and `/brand` asset URLs resolve without rewriting generated chunks. API traffic still uses `BackpieceAPIBase` / `BackpieceAPIHost` only.
+
 Icons: `node ios/icons.mjs` (optional; assets are committed).
 
 ### Simulator (unsigned)

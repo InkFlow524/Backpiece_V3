@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { assertUploadPath, checkApp, exportOptions, operation, release, settings } from './release.mjs'
+import { archiveArgs, assertUploadPath, checkApp, exportOptions, operation, release, settings } from './release.mjs'
 
 const env = {
   BACKPIECE_HOST: 'fixture.backpiece.com',
@@ -19,6 +19,13 @@ const info = {
   CFBundleIdentifier: config.bundle, CFBundleVersion: config.build,
   CFBundleShortVersionString: config.version, DTPlatformName: 'iphoneos', UIDeviceFamily: [1, 2],
 }
+
+test('release archive uses local bundle without a second public web host', () => {
+  const args = archiveArgs({ ...config, apiBase: 'https://api.fixture.example' }, '/tmp/x.xcarchive')
+  assert.ok(args.includes('BACKPIECE_BUNDLE_MODE=local'))
+  assert.ok(args.includes('BACKPIECE_HOST='))
+  assert.ok(args.some(a => a.startsWith('BACKPIECE_API_BASE=')))
+})
 
 test('rejects malformed settings, simulator builds, and unsafe flags', () => {
   for (const host of ['', 'http://site.com', 'localhost', '127.0.0.1', 'a.local', 'a..com', 'test.com:80', 'a.com/path', 'a.com?q', 'example.com']) {

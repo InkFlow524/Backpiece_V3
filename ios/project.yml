@@ -55,6 +55,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: Take a picture to attach to a Backpiece post, project, or receipt.
         NSPhotoLibraryUsageDescription: Select artwork or photos to attach to Backpiece.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations:

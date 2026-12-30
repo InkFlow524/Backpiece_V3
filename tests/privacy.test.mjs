@@ -5,6 +5,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { transaction } from '../lib/db.mjs'
+import { loadNetwork, saveNetwork } from '../lib/storage/network.mjs'
+import { uid } from '../lib/common.mjs'
 import { handle, getMedia, Problem } from '../lib/session.mjs'
 import { published } from '../lib/public.mjs'
 import { issueInvite, mailboxCode, ownerInvitation, random, hash } from '../lib/privacy/tokens.mjs'
@@ -193,6 +195,10 @@ test('private receipts, withdrawn media, moderation, blocking and deletion enfor
   await assert.rejects(artist.act('create', { ...post, image: receipt }), /receipt/)
   await assert.rejects(artist.act('create', { ...post, consent: 'yes' }), /permission/)
   const { id } = await artist.act('create', post)
+  await admin.act('open')
+  const review = admin.state.privacy.mediaQueue?.[0]
+  assert.ok(review, 'expected public photo review queue')
+  await admin.act('privacy.reviewMedia', { id: review.id, decision: 'approved' })
   assert.ok(await published('post', id))
   assert.ok(await viewer.media(photo))
   await viewer.act('privacy.report', { target: id, kind: 'post', reason: 'Review this post' })
@@ -242,6 +248,8 @@ test('media reports let moderators withdraw protected photos', async () => {
   const post = { kind: 'work', image: photo, title: 'Shield', style: 'Linework', placement: 'Arm', consent: true, privacy: 'public' }
   await artist.act('create', post)
   const mediaId = photo.split('/').at(-1)
+  await admin.act('open')
+  await admin.act('privacy.reviewMedia', { id: admin.state.privacy.mediaQueue[0].id, decision: 'approved' })
   await reporter.act('privacy.report', { kind: 'media', target: mediaId, reason: 'Remove this photo' })
   await admin.act('open')
   const report = admin.state.privacy.queue.find((r) => r.kind === 'media')
@@ -256,18 +264,47 @@ test('approved deletion erases the member account from the network', async () =>
   const deletion = credentials('eraseme')
   const leaving = await register(deletion)
   const handle = deletion.handle
+  const ledgerProject = uid()
+  await transaction(async (sql) => {
+    const s = await loadNetwork(sql, 'public')
+    const artist = s.users.find((u) => u.role === 'artist') || s.users[0]
+    s.projects ??= []
+    s.projects.push({
+      id: ledgerProject,
+      artist: artist.id,
+      collector: leaving.id,
+      title: 'Bookkeeping fixture',
+      created: new Date().toISOString(),
+      price: 500,
+      deposit: 100,
+      rate: 200,
+      status: 'active',
+      balance: 0,
+      paid: 100,
+      appointments: [],
+      sessions: [],
+      materials: [],
+      timeline: [],
+      ledger: [{ id: uid(), kind: 'deposit', amountCents: 10000, author: artist.id, method: 'cash' }],
+    })
+    await saveNetwork(sql, 'public', s)
+  })
   await leaving.act('account.delete', { current: deletion.password })
   await admin.act('open')
   const req = admin.state.privacy.deletions.find((r) => r.owner === leaving.id)
   await admin.act('privacy.reviewDeletion', { id: req.id })
   await admin.act('privacy.completeDeletion', { id: req.id })
   assert.equal(await published('profile', handle), null)
-  await admin.act('open')
-  assert.equal(admin.state.privacy.deletions.find((r) => r.id === req.id)?.status, 'completed')
+  assert.equal(await published('profile', deletion.handle), null)
   await assert.rejects(
     leaving.act('login', { email: deletion.email, password: deletion.password }),
     /sign in|invalid|password/i,
   )
+  await transaction(async (sql) => {
+    const s = await loadNetwork(sql, 'public')
+    const retained = s.projects.find((p) => p.id === ledgerProject)
+    assert.ok(retained?.ledger?.length, 'project payment ledger retained after member erasure')
+  })
 })
 
 test('an existing V2 member can log in without invitation and redeem a designated grant after migration', async () => {

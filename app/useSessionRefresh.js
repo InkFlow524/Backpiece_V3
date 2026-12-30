@@ -186,6 +186,15 @@ export default function useSessionRefresh(toast, resetPage) {
     act('open', { since: sync.revision }, sync.viewer ? () => {} : setError)
   }
   const wake = useEffectEvent(refresh)
+  const reconnect = useEffectEvent(() => {
+    const sync = lane.current
+    sync.read?.abort()
+    sync.read = null
+    sync.pending = false
+    reconciled.current = ''
+    setError('')
+    act('open', { since: sync.revision }, setError)
+  })
   const invalidate = useEffectEvent(() => {
     const sync = lane.current
     sync.serial++
@@ -225,5 +234,5 @@ export default function useSessionRefresh(toast, resetPage) {
       document.removeEventListener('visibilitychange', wake)
     }
   }, [])
-  return { s: snapshot?.state, viewer, error, recovery, act }
+  return { s: snapshot?.state, viewer, error, recovery, act, reconnect, loading: !snapshot?.state && !error }
 }

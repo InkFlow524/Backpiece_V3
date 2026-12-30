@@ -16,6 +16,19 @@ final class BackpieceTests: XCTestCase {
         XCTAssertNotEqual(origin.storeID, Origin(host: "other.unittests.app")?.storeID)
     }
 
+    func testBundledWorkspaceMapsRootAbsolutePaths() {
+        let root = URL(fileURLWithPath: "/tmp/BackpieceWeb", isDirectory: true)
+        let chunk = URL(string: "\(Origin.bundleURLScheme)://\(Origin.bundleURLHost)/_next/static/chunk.js")!
+        let brand = URL(string: "\(Origin.bundleURLScheme)://\(Origin.bundleURLHost)/brand/wordmark.svg")!
+        XCTAssertEqual(
+            Origin.bundleResourceURL(for: chunk, root: root)?.path,
+            root.appendingPathComponent("_next/static/chunk.js").path)
+        XCTAssertEqual(
+            Origin.bundleResourceURL(for: brand, root: root)?.path,
+            root.appendingPathComponent("brand/wordmark.svg").path)
+        XCTAssertNil(Origin.bundleResourceURL(for: URL(string: "https://evil.test/x")!, root: root))
+    }
+
     func testNavigationShareAndNotificationsUseTheSamePolicy() {
         for path in ["/support", "/privacy", "/?tab=activity", "https://studio.unittests.app:443/project"] {
             XCTAssertNotNil(origin.resolve(path), path)

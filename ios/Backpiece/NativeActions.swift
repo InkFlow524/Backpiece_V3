@@ -22,11 +22,15 @@ final class NativeActions: NSObject, WKScriptMessageHandlerWithReply, UIDocument
                                didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         let frame = message.frameInfo
         let sender = frame.securityOrigin
-        guard let browser, browser.ready, message.webView === browser.webView, frame.isMainFrame,
-              let body = message.body as? [String: Any], let action = body["action"] as? String
+        let body = message.body as? [String: Any]
+        let action = body?["action"] as? String
+        let sessionOnly = action == "sessionRead" || action == "sessionWrite" || action == "sessionClear"
+        guard let browser, message.webView === browser.webView, frame.isMainFrame,
+              let body, let action,
+              sessionOnly || browser.ready
         else { return replyHandler(nil, "Unavailable outside Backpiece.") }
         let trusted = origin.isLocalBundle
-            ? browser.webView?.url?.isFileURL == true
+            ? Self.isBundledWorkspaceURL(browser.webView?.url)
             : origin.matches(scheme: sender.protocol, host: sender.host, port: sender.port == 0 ? nil : sender.port)
                 && origin.allows(browser.webView?.url)
         guard trusted else { return replyHandler(nil, "Unavailable outside Backpiece.") }
@@ -156,5 +160,11 @@ final class NativeActions: NSObject, WKScriptMessageHandlerWithReply, UIDocument
 
     func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
         controller.dismiss(animated: true) { [weak self] in self?.finish(cancelled: action != .saved) }
+    }
+
+    private static func isBundledWorkspaceURL(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        if url.isFileURL { return true }
+        return url.scheme == Origin.bundleURLScheme && url.host?.lowercased() == Origin.bundleURLHost
     }
 }

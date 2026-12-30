@@ -53,6 +53,18 @@ async function walkFiles(dir, acc = []) {
 
 const RUNTIME_REMOTE = /(?:fetch|import)\(\s*['"]https?:\/\/|(?:src|href)\s*=\s*['"]https?:\/\/|new\s+URL\(\s*['"]https?:\/\//g
 
+/** Root-absolute `/_next` paths are expected; iOS serves them via `backpiece-bundle://localhost`. */
+export async function verifyBundledUIPaths(bundleDir) {
+  const index = await readFile(join(bundleDir, 'index.html'), 'utf8')
+  const issues = []
+  if (!index.includes('/_next/static/')) issues.push('index.html missing /_next/static chunk references')
+  if (!index.includes('__BACKPIECE_API_ORIGIN__')) issues.push('missing __BACKPIECE_API_ORIGIN__')
+  if (/(?:src|href)\s*=\s*['"]\.\/_next\//.test(index)) {
+    issues.push('index.html uses relative ./_next paths (use Next defaults + native bundle origin)')
+  }
+  return issues
+}
+
 export async function verifyOfflineBundle(bundleDir, allowedOrigin) {
   const files = await walkFiles(bundleDir)
   const remote = []
@@ -104,7 +116,14 @@ async function main() {
     const sample = remote.slice(0, 5).map((r) => `${r.url} in ${r.path}`).join('\n')
     throw Error(`Bundle still references remote URLs (offline cold start would fetch network):\n${sample}`)
   }
-  const stamp = { apiOrigin: origin, builtAt: new Date().toISOString(), rev: process.env.GITHUB_SHA || 'local' }
+  const layout = await verifyBundledUIPaths(out)
+  if (layout.length) throw Error(layout.join('\n'))
+  const stamp = {
+    apiOrigin: origin,
+    uiOrigin: 'backpiece-bundle://localhost/',
+    builtAt: new Date().toISOString(),
+    rev: process.env.GITHUB_SHA || 'local',
+  }
   await writeFile(join(out, 'bundle.json'), JSON.stringify(stamp, null, 2))
   console.log(`BackpieceWeb → ${out} (API ${origin})`)
 }

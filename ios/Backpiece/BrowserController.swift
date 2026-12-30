@@ -94,16 +94,21 @@ final class BrowserController: UIViewController, WKNavigationDelegate {
         } else {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: origin.storeID)
+            if origin.isLocalBundle, let root = origin.bundleRoot, origin.url.scheme == Origin.bundleURLScheme {
+                configuration.setURLSchemeHandler(BundleSchemeHandler(root: root), forURLScheme: Origin.bundleURLScheme)
+            }
             finish(configuration)
         }
     }
 
     private func load(into webView: WKWebView, origin: Origin) {
-        if let root = origin.bundleRoot {
-            let index = destination ?? origin.url
-            webView.loadFileURL(index, allowingReadAccessTo: root)
+        let target = destination ?? origin.url
+        if origin.isLocalBundle, origin.url.scheme == Origin.bundleURLScheme {
+            webView.load(URLRequest(url: target))
+        } else if let root = origin.bundleRoot {
+            webView.loadFileURL(target, allowingReadAccessTo: root)
         } else {
-            webView.load(URLRequest(url: destination ?? origin.url))
+            webView.load(URLRequest(url: target))
         }
     }
 
@@ -165,7 +170,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if origin?.isLocalBundle == true, response.isForMainFrame, response.response.url?.isFileURL == true {
+        if origin?.isLocalBundle == true, response.isForMainFrame, let page = response.response.url,
+           page.isFileURL || page.scheme == Origin.bundleURLScheme {
             decisionHandler(.allow)
             return
         }

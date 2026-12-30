@@ -53,24 +53,34 @@ export function clearAllFinancialPending() {
   clearAll(storage())
 }
 
+let memoryToken = ''
+
 async function bridge(action, body = {}) {
   if (!hasBridge()) return null
-  return globalThis.window.webkit.messageHandlers.backpiece.postMessage({ action, ...body })
+  try {
+    return await globalThis.window.webkit.messageHandlers.backpiece.postMessage({ action, ...body })
+  } catch {
+    return null
+  }
 }
 
 export async function readMobileSession() {
   if (!isBundledClient()) return ''
   const reply = await bridge('sessionRead')
-  return typeof reply?.token === 'string' ? reply.token : ''
+  const token = typeof reply?.token === 'string' ? reply.token : ''
+  return token || memoryToken
 }
 
 export async function storeMobileSession(token) {
   if (!isBundledClient()) return
-  await bridge('sessionWrite', { token })
+  memoryToken = token
+  const reply = await bridge('sessionWrite', { token })
+  if (reply?.ok !== true && token) memoryToken = token
 }
 
 export async function clearMobileSession() {
   if (!isBundledClient()) return
+  memoryToken = ''
   await bridge('sessionClear')
 }
 

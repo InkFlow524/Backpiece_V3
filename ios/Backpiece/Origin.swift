@@ -3,6 +3,10 @@ import Foundation
 
 /// One authority, chosen by the build, never by a link, cookie or script.
 struct Origin {
+    /// App-local scheme for bundled UI (`/_next` and `/brand` resolve under this origin).
+    static let bundleURLScheme = "backpiece-bundle"
+    static let bundleURLHost = "localhost"
+
     /// Main workspace URL (remote HTTPS origin or bundled index.html).
     let url: URL
     /// API origin for cross-origin requests from a local bundle.
@@ -42,8 +46,17 @@ struct Origin {
         guard let apiURL = api else { return nil }
         guard let folder = Bundle.main.url(forResource: "BackpieceWeb", withExtension: nil) else { return nil }
         let index = folder.appendingPathComponent("index.html")
-        guard FileManager.default.fileExists(atPath: index.path) else { return nil }
-        return Origin(remote: index, apiURL: apiURL, bundleRoot: folder)
+        guard FileManager.default.fileExists(atPath: index.path),
+              let entry = URL(string: "\(Self.bundleURLScheme)://\(Self.bundleURLHost)/index.html") else { return nil }
+        return Origin(remote: entry, apiURL: apiURL, bundleRoot: folder)
+    }
+
+    static func bundleResourceURL(for request: URL, root: URL) -> URL? {
+        guard request.scheme == bundleURLScheme, request.host?.lowercased() == bundleURLHost else { return nil }
+        var path = request.path
+        if path.hasPrefix("/") { path = String(path.dropFirst()) }
+        if path.isEmpty || path.hasSuffix("/") { path += "index.html" }
+        return root.appendingPathComponent(path)
     }
 
     private static func apiOriginURL() -> URL? {
@@ -79,8 +92,14 @@ struct Origin {
 
     func allows(_ target: URL?) -> Bool {
         guard let target, target.user == nil, target.password == nil else { return false }
-        if let bundleRoot, target.scheme == "file" {
-            return target.standardizedFileURL.path.hasPrefix(bundleRoot.standardizedFileURL.path)
+        if let bundleRoot {
+            if target.scheme == Self.bundleURLScheme, target.host?.lowercased() == Self.bundleURLHost,
+               let file = Self.bundleResourceURL(for: target, root: bundleRoot) {
+                return file.standardizedFileURL.path.hasPrefix(bundleRoot.standardizedFileURL.path)
+            }
+            if target.scheme == "file" {
+                return target.standardizedFileURL.path.hasPrefix(bundleRoot.standardizedFileURL.path)
+            }
         }
         if let apiURL, let host = target.host, let scheme = target.scheme,
            apiURL.host?.lowercased() == host.lowercased(),
@@ -89,7 +108,7 @@ struct Origin {
             return true
         }
         guard let host = target.host, let scheme = target.scheme else { return false }
-        if url.scheme == "file" { return false }
+        if url.scheme == Self.bundleURLScheme || url.scheme == "file" { return false }
         return matches(scheme: scheme, host: host, port: target.port)
     }
 
@@ -101,8 +120,8 @@ struct Origin {
         guard !value.isEmpty, value.utf8.count <= 4096, !value.contains("\\") else { return nil }
         if value.hasPrefix("http://") || value.hasPrefix("https://"), let absolute = URL(string: value),
            allows(absolute) { return absolute }
-        guard let result = URL(string: value, relativeTo: url.scheme == "file" ? url.deletingLastPathComponent() : url)?
-            .standardized, allows(result) else { return nil }
+        let base = (url.scheme == Self.bundleURLScheme || url.scheme == "file") ? url.deletingLastPathComponent() : url
+        guard let result = URL(string: value, relativeTo: base)?.standardized, allows(result) else { return nil }
         return result
     }
 

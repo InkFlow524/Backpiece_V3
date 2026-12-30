@@ -192,7 +192,6 @@ final class BackpieceJourneyUITests: XCTestCase {
                 if app.staticTexts.matching(predicate).firstMatch.exists { return true }
                 if app.buttons.matching(predicate).firstMatch.exists { return true }
             }
-            if app.otherElements["backpiece.web"].exists && !app.buttons["backpiece.retry"].exists { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.35))
         }
         return false

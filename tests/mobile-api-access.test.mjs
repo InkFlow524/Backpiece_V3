@@ -43,6 +43,26 @@ test('OPTIONS preflight succeeds without X-Backpiece-Client on the OPTIONS reque
   assert.match(cors['Access-Control-Allow-Headers'], /x-backpiece/)
 })
 
+test('OPTIONS preflight allows app-local bundle origin', () => {
+  const preflight = req({
+    origin: 'backpiece-bundle://localhost',
+    host: '127.0.0.1:3000',
+    'access-control-request-headers': 'content-type, x-backpiece, x-backpiece-client',
+    'access-control-request-method': 'POST',
+  })
+  assert.ok(mobilePreflightOk(preflight, {}))
+})
+
+test('app-local bundle origin may call API on loopback', () => {
+  const headers = {
+    'x-backpiece': '1',
+    'x-backpiece-client': 'mobile',
+    origin: 'backpiece-bundle://localhost',
+    host: '127.0.0.1:3000',
+  }
+  assert.ok(apiAccessOk(req(headers, '127.0.0.1:3000'), {}))
+})
+
 test('OPTIONS without requested x-backpiece is rejected', () => {
   const preflight = req({
     origin: 'null',

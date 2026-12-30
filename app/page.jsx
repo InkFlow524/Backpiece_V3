@@ -30,7 +30,7 @@ import { AppContext, Avatar, Modal, Tabs, useApp } from './ui'
 import useSessionRefresh from './useSessionRefresh'
 import { isBundledClient } from '../lib/client-api.mjs'
 import { ApplePushSync } from './ApplePush'
-import Connectivity from './Connectivity'
+import SessionBanner, { OfflineBanner } from './SessionBanner'
 import dynamic from 'next/dynamic'
 import Wordmark from './Wordmark'
 import Privacy, { InfoLinks, InviteField } from './Privacy'
@@ -452,7 +452,7 @@ export default function Page() {
     [notice, show] = useState(''),
     [modal, open] = useState('')
   const timer = useRef()
-  const { s, viewer, act, error } = useSessionRefresh(toast, () => {
+  const { s, viewer, act, error, recovery, reconnect } = useSessionRefresh(toast, () => {
     show('')
     setRoute('feed')
     go('feed')
@@ -500,20 +500,24 @@ export default function Page() {
         <Wordmark variant="auth" />
         {error ? (
           <>
-            <p>{error}</p>
-            <button className="btn" onClick={() => location.reload()}>
-              Try again
+            <p role="alert">{error}</p>
+            <button type="button" className="btn" onClick={() => reconnect()}>
+              Reconnect
+            </button>
+            <button type="button" className="text-link" onClick={() => location.reload()}>
+              Reload app
             </button>
           </>
         ) : (
-          <span />
+          <p className="muted">Connecting to Backpiece…</p>
         )}
       </main>
     )
   return (
-    <AppContext.Provider key={viewer} value={{ s, me, page, id, go, act, toast, modal, open }}>
+    <AppContext.Provider key={viewer} value={{ s, me, page, id, go, act, toast, modal, open, recovery, reconnect }}>
       <ApplePushSync />
-      <Connectivity />
+      <OfflineBanner />
+      <SessionBanner />
       <Shell />
       {notice && (
         <div
