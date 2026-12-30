@@ -30,8 +30,9 @@ final class BackpieceTests: XCTestCase {
     @MainActor
     func testWebKitAcceptsNetworkRules() async throws {
         for item in [origin, try XCTUnwrap(Origin.configured)] {
+            guard let rules = item.requestRules else { continue }
             let list = try await WKContentRuleListStore.default().compileContentRuleList(
-                forIdentifier: "test-\(item.storeID)", encodedContentRuleList: item.requestRules)
+                forIdentifier: "test-\(item.storeID)", encodedContentRuleList: rules)
             XCTAssertNotNil(list)
         }
     }
