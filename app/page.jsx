@@ -435,6 +435,8 @@ function Shell({ financialRecovery }) {
     <>
       <Header />
       <main>
+        <OfflineBanner />
+        <SessionBanner />
         <div key={page + '/' + id + '/' + me.id} className={'content page-' + page}>
           {financialRecovery}
           <Screen />
@@ -520,8 +522,6 @@ export default function Page() {
   return (
     <AppContext.Provider key={viewer} value={{ s, me, page, id, go, act, toast, modal, open, recovery, reconnect }}>
       <ApplePushSync />
-      <OfflineBanner />
-      <SessionBanner />
       <Shell financialRecovery={<FinancialRecovery items={recovery} acknowledge={acknowledge} refresh={() => act('open')} />} />
       {decision.dialog}
       {notice && (
