@@ -2,6 +2,9 @@
   "name": "backpiece",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
     "build": "next build && node scripts/migrate.mjs",

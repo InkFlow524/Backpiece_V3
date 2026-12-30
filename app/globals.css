@@ -1290,6 +1290,14 @@ main {
   .sidebar .account-trigger span:not(.avatar) {
     display: none;
   }
+  .content.page-feed,
+  .content.page-workspace {
+    max-width: min(760px, 100%);
+    margin-inline: auto;
+  }
+  main {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
 }
 @media (max-width: 739px) {
   :root {

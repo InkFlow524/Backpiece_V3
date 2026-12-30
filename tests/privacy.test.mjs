@@ -233,6 +233,43 @@ test('private receipts, withdrawn media, moderation, blocking and deletion enfor
   assert.ok(await published('profile', deletion.handle))
 })
 
+test('media reports let moderators withdraw protected photos', async () => {
+  const artist = await register(credentials('imgartist', 'artist'))
+  const reporter = await register(credentials('imgview'))
+  const admin = await register(credentials('imgmod', 'studio'))
+  process.env.BACKPIECE_ADMIN_IDS = admin.id
+  const photo = await artist.upload()
+  const post = { kind: 'work', image: photo, title: 'Shield', style: 'Linework', placement: 'Arm', consent: true, privacy: 'public' }
+  await artist.act('create', post)
+  const mediaId = photo.split('/').at(-1)
+  await reporter.act('privacy.report', { kind: 'media', target: mediaId, reason: 'Remove this photo' })
+  await admin.act('open')
+  const report = admin.state.privacy.queue.find((r) => r.kind === 'media')
+  await admin.act('privacy.moderate', { id: report.id, status: 'hidden' })
+  await assert.rejects(artist.act('create', { ...post, title: 'Retry' }), /unavailable|withdrawn/i)
+  assert.equal(await reporter.media(photo), undefined)
+})
+
+test('approved deletion erases the member account from the network', async () => {
+  const admin = await register(credentials('erasemod', 'studio'))
+  process.env.BACKPIECE_ADMIN_IDS = admin.id
+  const deletion = credentials('eraseme')
+  const leaving = await register(deletion)
+  const handle = deletion.handle
+  await leaving.act('account.delete', { current: deletion.password })
+  await admin.act('open')
+  const req = admin.state.privacy.deletions.find((r) => r.owner === leaving.id)
+  await admin.act('privacy.reviewDeletion', { id: req.id })
+  await admin.act('privacy.completeDeletion', { id: req.id })
+  assert.equal(await published('profile', handle), null)
+  await admin.act('open')
+  assert.equal(admin.state.privacy.deletions.find((r) => r.id === req.id)?.status, 'completed')
+  await assert.rejects(
+    leaving.act('login', { email: deletion.email, password: deletion.password }),
+    /sign in|invalid|password/i,
+  )
+})
+
 test('an existing V2 member can log in without invitation and redeem a designated grant after migration', async () => {
   // Use a second isolated database, never modify the production schema or previous fixtures.
   await close()

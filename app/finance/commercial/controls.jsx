@@ -1,5 +1,5 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { useApp } from '../../ui'
 import { toCents } from '../../../lib/finance/money.mjs'
@@ -8,21 +8,14 @@ export function useAction() {
   const { act } = useApp()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const intent = useRef(crypto.randomUUID())
   async function submit(action, fields, done) {
     if (busy) return
     setError('')
     setBusy(true)
     try {
       const values = typeof fields === 'function' ? fields() : fields
-      const result = await act(`commercial.${action}`, {
-        ...values,
-        checkoutIntent: intent.current,
-      }, setError)
-      if (result) {
-        intent.current = crypto.randomUUID()
-        done?.(result)
-      }
+      const result = await act(`commercial.${action}`, values, setError)
+      if (result) done?.(result)
     } catch (e) {
       setError(e.message)
     } finally {

@@ -10,6 +10,7 @@ import {
   listPending,
   markUncertain,
   operationScope,
+  purgeLegacyFinancialRetry,
   retainOnlyAccount,
 } from '../lib/financial-pending.mjs'
 
@@ -21,6 +22,7 @@ export {
   listPending,
   markUncertain,
   operationScope,
+  purgeLegacyFinancialRetry,
   retainOnlyAccount,
 }
 

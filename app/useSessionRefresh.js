@@ -3,6 +3,7 @@ import { isBundledClient, resolveApiUrl } from '../lib/client-api.mjs'
 import {
   browserStorage,
   clearScope,
+  isFinancialWrite,
 } from '../lib/financial-pending.mjs'
 import {
   clearAllFinancialPending,
@@ -15,8 +16,6 @@ import {
   storeMobileSession,
   mobileAuthHeaders,
 } from './mobile-auth.js'
-
-const FINANCIAL = /^(project|finance|schedule|stripe|commercial)\./
 
 export default function useSessionRefresh(toast, resetPage) {
   const [snapshot, setSnapshot] = useState(null)
@@ -48,7 +47,7 @@ export default function useSessionRefresh(toast, resetPage) {
     let financialWrite = false
     try {
       const payload = { ...fields, type, actor }
-      if (FINANCIAL.test(type) && !reading && actor && sync.viewer) {
+      if (isFinancialWrite(type) && !reading && actor && sync.viewer) {
         requestId = resolveFinancialRequestId(sync.viewer, actor, type, fields)
         payload.requestId = requestId
         scopeType = type
@@ -76,10 +75,13 @@ export default function useSessionRefresh(toast, resetPage) {
         data = {}
       }
       if (request !== sync.serial) return null
+      const stateApplied = financialWrite && response.ok && data?.state
       if (financialWrite && sync.viewer && actor) {
-        if (response.ok) {
+        if (stateApplied) {
           releaseFinancialScope(sync.viewer, actor, scopeType, scopeFields)
           sync.retry = null
+        } else if (response.ok) {
+          persistUncertain(sync.viewer, actor, scopeType, scopeFields, requestId)
         } else if (response.status >= 500 || response.status === 0) {
           persistUncertain(sync.viewer, actor, scopeType, scopeFields, requestId)
         } else if (
@@ -150,20 +152,30 @@ export default function useSessionRefresh(toast, resetPage) {
       const result = await act('client.operationStatus', { requestId: item.requestId, actor: me })
       if (result?.committed) {
         clearScope(store, sessionViewer, me, item.scope)
-        outcomes.push({ ...item, status: 'committed' })
+        outcomes.push({ ...item, status: 'succeeded' })
+      } else if (result?.effect === 'failed') {
+        clearScope(store, sessionViewer, me, item.scope)
+        outcomes.push({ ...item, status: 'failed', paymentStatus: result.paymentStatus })
+      } else if (result?.recorded && result?.effect === 'none') {
+        outcomes.push({ ...item, status: 'orphan_record' })
       } else {
         outcomes.push({ ...item, status: 'unknown' })
       }
     }
-    const committed = outcomes.filter((o) => o.status === 'committed')
-    const unknown = outcomes.filter((o) => o.status === 'unknown')
-    if (committed.length)
-      toast(committed.length === 1
+    const succeeded = outcomes.filter((o) => o.status === 'succeeded')
+    const failed = outcomes.filter((o) => o.status === 'failed')
+    const unknown = outcomes.filter((o) => o.status === 'unknown' || o.status === 'orphan_record')
+    if (succeeded.length)
+      toast(succeeded.length === 1
         ? 'A previous payment or ledger change was already saved.'
-        : `${committed.length} previous changes were already saved.`)
+        : `${succeeded.length} previous changes were already saved.`)
+    if (failed.length === 1)
+      toast('A previous payment was declined or cancelled. Review checkout before trying again.')
+    else if (failed.length > 1)
+      toast(`${failed.length} previous payments did not succeed. Review checkout before trying again.`)
     setRecovery(unknown.length ? { unknown } : null)
     if (unknown.length === 1)
-      toast('One change may not have saved. Review your books or project before paying again.')
+      toast('One change may not have saved. Retry with the same form or refresh before starting a new payment.')
     else if (unknown.length > 1)
       toast(`${unknown.length} changes may not have saved. Review before paying again.`)
   })

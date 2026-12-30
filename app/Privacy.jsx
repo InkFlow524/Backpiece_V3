@@ -120,7 +120,7 @@ export function SafetyActions({ user, post, message, comment, story }) {
           {mode === 'report' && (
             <Action type="privacy.report" fields={{ kind, target: target.id }} label="Submit report" primary onDone={close}>
               <label>What happened?<textarea name="reason" required maxLength={500} placeholder="Describe the issue without sensitive personal details." /></label>
-              <p className="muted">Moderators receive your reason and a text excerpt of this {kind}. They won’t receive your other conversations or private images.</p>
+              <p className="muted">Moderators receive your reason and a short excerpt (text, or a photo label for image reports). They won’t receive your other conversations or unrelated private images.</p>
             </Action>
           )}
           {mode === 'block' && (
@@ -279,8 +279,9 @@ function Account() {
         </>
       )}
       <Panel title={pending ? 'Deletion pending' : 'Request account deletion'}>
-        <p className="muted">{pending ? 'Your profile is hidden. You can withdraw your request during review.' :
-          'We’ll hide your profile and remove community showcases, entries and badges. Those removals cannot be undone. This requests a manual review, not immediate erasure. Shared records may need to be retained.'}</p>
+        <p className="muted">{pending === 'reviewing' ? 'Your profile is hidden while a reviewer checks retention. You can still cancel before erasure is approved.' :
+          pending ? 'Your profile is hidden. You can withdraw your request during review.' :
+          'We’ll hide your profile and remove community showcases, entries and badges. Those removals cannot be undone. This requests a manual review, not immediate erasure. A reviewer must approve before your account is erased.'}</p>
         <Action type={pending ? 'account.cancelDeletion' : 'account.delete'} label={pending ? 'Cancel request' : 'Request deletion'}>
           {!s.demo && <Current />}
           <label className="check"><input type="checkbox" required />I confirm this {s.demo ? 'demo ' : ''}request.</label>
@@ -398,12 +399,13 @@ function Review() {
         ))}
       </Panel>
       <Panel title="Deletion reviews">
-        <p className="muted">Review requests here. Erasure and retention decisions require an authorized operator.</p>
+        <p className="muted">Start review to verify retention, then approve erasure when ready. Hiding during review is not the same as erasing the account.</p>
         {!deletions.length && <small>No pending requests.</small>}
         {deletions.map((r) => (
           <article className="stack" key={r.id}>
             <p>{r.owner} · {r.status}</p>
             {r.status === 'requested' && <Action type="privacy.reviewDeletion" fields={{id: r.id}} label="Start review" />}
+            {r.status === 'reviewing' && <Action type="privacy.completeDeletion" fields={{id: r.id}} label="Approve account erasure" primary />}
           </article>
         ))}
       </Panel>

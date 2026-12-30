@@ -294,6 +294,9 @@ export default function Payments() {
     <header className="between wrap"><h1>Payments</h1><Mode mode={mode} /></header>
     <p className="muted">{mode === 'stripe' ? 'Stripe test payments use a test card only. No real funds move.' :
       'Stripe test checkout is not configured. These payments are simulated without a card or real money.'}</p>
+    <p className="muted bp-payment-class">
+      Payments here are for in-person tattoo services (deposits, sessions, shop fees) — not digital goods, subscriptions, or App Store In-App Purchase. Live card billing is disabled in this beta.
+    </p>
     <div className="panel stack">
       <div className="between wrap">
         <h2>Activity & receipts</h2>

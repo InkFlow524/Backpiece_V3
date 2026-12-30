@@ -30,7 +30,7 @@ function PrivacyNotice() {
       <section>
         <h2>What you share</h2>
         <p>Backpiece stores profile details, locations, follows, reactions, boards, posts, comments and messages to show your network and connect members. Registered profiles and public posts can be viewed without signing in by default. Messages go to their recipients. Safety reports include your reason and an excerpt for moderators.</p>
-        <p>Project participants can share photos, notes, aftercare updates and appointments. Artists can share calendar access with studios. The workspace stores business addresses, test transactions, payment methods you record, invoices, expenses, receipt images and assistant conversations for planning and reports. Uploaded images are resized and re-encoded.</p>
+        <p>Project participants can share photos, notes, aftercare updates and appointments. Artists can share calendar access with studios. The workspace stores business addresses, test transactions, payment methods you record, invoices, expenses, receipt images and assistant conversations for planning and reports. Uploaded images are resized and re-encoded. Text posts and messages are checked for severe harassment phrases; moderators can hide reported posts, photos and members.</p>
       </section>
       <section>
         <h2>Services and exports</h2>
@@ -41,7 +41,7 @@ function PrivacyNotice() {
         <h2>Visibility and deletion</h2>
         <p>In Privacy &amp; safety → Visibility, choose Members only to disable public links, limit messages or withdraw photo sharing. This doesn’t erase the upload or recall copies. Change delivery permissions in Notifications.</p>
         <p>Session cookies last up to 30 days. Inactive demos become eligible for cleanup after 30 days without updates and no remaining session. Signing out or removing the app doesn’t delete server records.</p>
-        <p>Privacy &amp; safety → Account → Request deletion hides your profile and requests manual review. It does not erase your account or shared records. No deletion deadline or general retention period for registered accounts has been set for this beta.</p>
+        <p>Privacy &amp; safety → Account → Request deletion hides your profile and queues manual review. A moderator must approve erasure; until then your account and records stay on file. Cancel anytime before erasure is approved. No deletion deadline or general retention period for registered accounts has been set for this beta.</p>
       </section>
     </>
   )
