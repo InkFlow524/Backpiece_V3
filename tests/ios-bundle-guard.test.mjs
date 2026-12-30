@@ -3,7 +3,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { readFileSync, writeFileSync } from 'node:fs'
 import {
+  assertBundledApiOriginMatches,
   assertReleaseApiNotLoopback,
   assertSourceBackpieceWeb,
   assertXcodeProjectEmbedsWeb,
@@ -40,4 +42,20 @@ test('source BackpieceWeb passes when mobile bundle exists', () => {
 
 test('committed Xcode project embeds BackpieceWeb resources', () => {
   assert.doesNotThrow(() => assertXcodeProjectEmbedsWeb(pbx))
+})
+
+test('bundled apiOrigin must match configured Release API', () => {
+  const manifest = join(root, 'ios/BackpieceWeb/bundle.json')
+  if (!existsSync(manifest)) return
+  const saved = readFileSync(manifest, 'utf8')
+  try {
+    const { apiOrigin } = JSON.parse(saved)
+    assert.doesNotThrow(() => assertBundledApiOriginMatches({ BACKPIECE_API_BASE: apiOrigin }))
+    assert.throws(
+      () => assertBundledApiOriginMatches({ BACKPIECE_API_BASE: 'https://other.api.example' }),
+      /does not match/i,
+    )
+  } finally {
+    writeFileSync(manifest, saved)
+  }
 })

@@ -295,14 +295,18 @@ function Account() {
           </p>
         )}
         <p className="muted">{pending === 'completed' ? 'Your profile and social content were erased. Studio payment records tied to completed work may remain anonymized for bookkeeping.' :
-          pending === 'reviewing' ? 'Your profile is hidden while a reviewer checks retention. You can still cancel before erasure is approved.' :
-          pending === 'requested' ? 'Your profile is hidden. You can withdraw your request during review.' :
-          pending ? 'Your profile is hidden pending deletion review.' :
-          'We’ll hide your profile and remove community showcases, entries and badges. Those removals cannot be undone. This requests a manual review, not immediate erasure. A moderator must approve erasure in the review queue.'}</p>
+          pending ? 'Your profile is hidden. Complete erasure below with your password, or cancel to restore visibility.' :
+          'We’ll hide your profile and remove community showcases, entries and badges. Those removals cannot be undone. After requesting deletion, complete erasure in this screen when you are ready. Project payment records needed for bookkeeping may remain anonymized.'}</p>
         <Action type={pending ? 'account.cancelDeletion' : 'account.delete'} label={pending ? 'Cancel request' : 'Request deletion'}>
           {!s.demo && <Current />}
           <label className="check"><input type="checkbox" required />I confirm this {s.demo ? 'demo ' : ''}request.</label>
         </Action>
+        {pending && pending !== 'completed' && !s.demo && (
+          <Action type="account.erase" label="Complete erasure" primary>
+            <Current />
+            <label className="check"><input type="checkbox" required />I understand my profile and social content will be erased; anonymized payment records may remain.</label>
+          </Action>
+        )}
       </Panel>
     </>
   )
@@ -430,7 +434,7 @@ function Review() {
         ))}
       </Panel>
       <Panel title="Deletion reviews">
-        <p className="muted">Start review to verify retention, then approve erasure when ready. Hiding during review is not the same as erasing the account.</p>
+        <p className="muted">Members finish erasure in Account. Use here only if you are completing erasure on their behalf after retention checks.</p>
         {!deletions.length && <small>No pending requests.</small>}
         {deletions.map((r) => (
           <article className="stack" key={r.id}>

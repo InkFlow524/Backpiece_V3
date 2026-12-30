@@ -5,6 +5,7 @@ import { handle } from '../lib/session.mjs'
 import { issueInvite } from '../lib/privacy/tokens.mjs'
 import { published } from '../lib/public.mjs'
 import { publicProjection } from '../lib/privacy.mjs'
+import { readFile } from 'node:fs/promises'
 
 const dir = `memory://media-review-${crypto.randomUUID()}`
 process.env.BACKPIECE_DB = dir
@@ -116,4 +117,36 @@ test('profile avatar stays off public links until moderator approval', async () 
   await handle(modReq, { actor: modReg.state.me, type: 'privacy.reviewMedia', id: review.id, decision: 'approved' })
   pub = await published('profile', 'facex')
   assert.equal(pub?.owner?.avatar, up.result.src)
+})
+
+test('demo public posts await studio photo approval before anonymous visibility', async () => {
+  const cookies = {}
+  const req = { cookies: { get: (k) => ({ value: cookies[k] }) }, headers: new Headers() }
+  const opened = await handle(req, { type: 'open' })
+  Object.assign(cookies, opened.cookies)
+  await handle(req, { type: 'demo', role: 'artist', actor: 'artist' })
+  const bytes = await readFile('public/art/relic.webp')
+  const file = new File([bytes], 'demo.webp', { type: 'image/webp' })
+  const up = await handle(req, { actor: 'artist', type: 'upload', purpose: 'photo' }, file)
+  const created = await handle(req, {
+    actor: 'artist',
+    type: 'create',
+    kind: 'work',
+    image: up.result.src,
+    title: 'Studio gate',
+    style: 'Linework',
+    placement: 'Arm',
+    consent: true,
+    privacy: 'public',
+  })
+  const artistView = await handle(req, { actor: 'artist', type: 'open' })
+  assert.ok(artistView.state.posts.some((p) => p.id === created.result.id))
+  assert.ok(!publicProjection(artistView.state).posts.some((p) => p.id === created.result.id))
+  await handle(req, { type: 'demo', role: 'studio', actor: 'studio' })
+  const studioOpen = await handle(req, { actor: 'studio', type: 'open' })
+  const review = studioOpen.state.privacy.mediaQueue?.[0]
+  assert.ok(review, 'demo studio sees public photo queue')
+  await handle(req, { actor: 'studio', type: 'privacy.reviewMedia', id: review.id, decision: 'approved' })
+  const collectorView = await handle(req, { actor: 'collector', type: 'open' })
+  assert.ok(collectorView.state.posts.some((p) => p.id === created.result.id))
 })

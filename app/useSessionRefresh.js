@@ -1,33 +1,36 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { isBundledClient, resolveApiUrl } from '../lib/client-api.mjs'
 import {
+  beginFinancialWrite,
   browserStorage,
   clearScope,
   isFinancialWrite,
+  listPending,
+  operationScope,
+  recoveryAccount,
+  sameFinancialScope,
 } from '../lib/financial-pending.mjs'
 import {
-  clearAllFinancialPending,
   clearMobileSession,
-  listPending,
-  persistUncertain,
-  releaseFinancialScope,
-  resolveFinancialRequestId,
-  retainOnlyAccount,
   storeMobileSession,
   mobileAuthHeaders,
 } from './mobile-auth.js'
 
-export default function useSessionRefresh(toast, resetPage) {
+export default function useSessionRefresh(toast, resetPage, confirmSeparate) {
   const [snapshot, setSnapshot] = useState(null)
   const [error, setError] = useState('')
-  const [recovery, setRecovery] = useState(null)
-  const lane = useRef({ serial: 0 })
-  const reconciled = useRef('')
+  const [recovery, setRecovery] = useState([])
+  const [check, setCheck] = useState(0)
+  const lane = useRef({ serial: 0, generation: 0 })
   const viewer = snapshot?.viewer
+  const actor = snapshot?.state?.me
+  const account = snapshot?.account
 
   async function act(type, fields = {}, onError = toast) {
     const sync = lane.current
     const reading = type === 'open'
+    const lookup = type === 'client.operationStatus'
     if (!reading && viewer !== sync.viewer) return null
     if (sync.writing) {
       if (reading) sync.pending = true
@@ -36,24 +39,33 @@ export default function useSessionRefresh(toast, resetPage) {
     }
     sync.read?.abort()
     const request = ++sync.serial
-    const controller = reading ? new AbortController() : null
-    const timeout = reading ? setTimeout(() => controller.abort(), 15000) : null
+    const generationAtStart = reading ? sync.generation : null
+    const controller = reading || lookup ? new AbortController() : null
+    const timeout = controller ? setTimeout(() => controller.abort(), 15000) : null
     sync.read = controller
     sync.writing = !reading
-    const actor = snapshot?.state?.me
-    let scopeType = type
-    let scopeFields = fields
-    let requestId
-    let financialWrite = false
+    let write
     try {
       const payload = { ...fields, type, actor }
-      if (isFinancialWrite(type) && !reading && actor && sync.viewer) {
-        requestId = resolveFinancialRequestId(sync.viewer, actor, type, fields)
-        payload.requestId = requestId
-        scopeType = type
-        scopeFields = fields
-        financialWrite = true
-        sync.retry = { requestId, type, fields }
+      if (isFinancialWrite(type)) {
+        if (!account || !actor || !viewer) throw Error('Device storage unavailable. Refresh before submitting a financial change.')
+        const store = browserStorage()
+        const scope = operationScope(type, fields)
+        const conflicts = listPending(store, account, actor).filter(item => sameFinancialScope(item, scope))
+        if (conflicts.length && !fields.newFinancialOperation) {
+          const pending = conflicts.some(slot => !recovery.some(item =>
+            item.requestId === slot.requestId && ['succeeded', 'partial_refund'].includes(item.status)))
+          const choice = await confirmSeparate?.({ pending })
+          if (sync.serial !== request || viewer !== sync.viewer) return null
+          if (choice !== 'new') {
+            if (choice === 'refresh') sync.pending = true
+            if (!confirmSeparate) onError('Review the previous change before starting a separate one.')
+            return null
+          }
+        }
+        delete payload.newFinancialOperation
+        write = beginFinancialWrite(store, account, actor, scope)
+        payload.requestId = write.requestId
       }
       const response = await fetch(resolveApiUrl('/api'), {
         method: 'POST',
@@ -75,36 +87,39 @@ export default function useSessionRefresh(toast, resetPage) {
         data = {}
       }
       if (request !== sync.serial) return null
-      const stateApplied = financialWrite && response.ok && data?.state
-      if (financialWrite && sync.viewer && actor) {
-        if (stateApplied) {
-          releaseFinancialScope(sync.viewer, actor, scopeType, scopeFields)
-          sync.retry = null
-        } else if (response.ok) {
-          persistUncertain(sync.viewer, actor, scopeType, scopeFields, requestId)
-        } else if (response.status >= 500 || response.status === 0) {
-          persistUncertain(sync.viewer, actor, scopeType, scopeFields, requestId)
-        } else if (
-          response.status === 409 &&
-          typeof data.error === 'string' &&
-          /already processed/i.test(data.error)
-        ) {
-          releaseFinancialScope(sync.viewer, actor, scopeType, scopeFields)
-          sync.retry = null
-        } else if (response.status === 429) {
-          persistUncertain(sync.viewer, actor, scopeType, scopeFields, requestId)
-        }
-      }
+      if (reading && generationAtStart !== sync.generation) return null
       if (!response.ok) {
-        if (!reading && [401, 409].includes(response.status)) sync.pending = true
-        throw Error(data.error || 'Could not load Backpiece.')
+        if (write && [400, 403, 413].includes(response.status) && data?.error &&
+            !/already processed|identifier is already in use/i.test(data.error)) {
+          clearScope(browserStorage(), account, actor, write.scope)
+          write = null
+        }
+        if (!reading && !lookup && [401, 409].includes(response.status)) sync.pending = true
+        throw Error(data?.error || 'Could not load Backpiece.')
+      }
+      if (reading && data?.unchanged) {
+        if (generationAtStart !== sync.generation) return null
+        sync.revision = data.revision
+        if (!fields.since) setCheck(n => n + 1)
+        return
+      }
+      if (!data?.state?.me || !data.viewer || ((write || lookup) &&
+          (data.viewer !== viewer || data.state.me !== actor || !data.result)))
+        throw Error('Incomplete response. Refresh to check the result.')
+      if (write) {
+        if (['processing', 'reserved', 'refunding'].includes(data.result.status)) {
+          const item = { ...write, status: 'pending', paymentStatus: data.result.status }
+          setRecovery(items => [...items, item])
+        } else {
+          clearScope(browserStorage(), account, actor, write.scope)
+        }
+        write = null
       }
       sync.revision = data.revision
-      if (data.unchanged) return
+      if (!reading) sync.generation++
       const priorViewer = sync.viewer
-      const priorActor = snapshot?.state?.me
       if (priorViewer && data.viewer && priorViewer !== data.viewer) {
-        sync.retry = null
+        setRecovery([])
         resetPage()
         if (!reading) sync.channel?.postMessage('session')
       }
@@ -113,109 +128,88 @@ export default function useSessionRefresh(toast, resetPage) {
         if (data.mobileSession) await storeMobileSession(data.mobileSession)
         if (data.mobileRevoke) await clearMobileSession()
       }
-      if (data.viewer && data.state?.me) retainOnlyAccount(browserStorage(), data.viewer, data.state.me)
-      if (data.state?.me && priorActor && priorActor !== data.state.me) sync.retry = null
-      setSnapshot({ state: data.state, viewer: data.viewer })
+      let nextAccount
+      try {
+        nextAccount = recoveryAccount(browserStorage(), data.viewer, data.state)
+      } catch {
+        // Don't block sign-in or ordinary reads if storage is disabled.
+      }
+      const next = { state: data.state, viewer: data.viewer, account: nextAccount }
+      if (isBundledClient()) flushSync(() => setSnapshot(next))
+      else setSnapshot(next)
+      if (reading || ['stripe.confirm', 'stripe.cancel', 'stripe.reconcile'].includes(type))
+        setCheck(n => n + 1)
       setError('')
       if (!reading && priorViewer !== data.viewer) sync.channel?.postMessage('session')
       if (data.result?.message) toast(data.result.message)
       return data.result
     } catch (e) {
-      if (financialWrite && sync.viewer && actor && request === sync.serial)
-        persistUncertain(sync.viewer, actor, scopeType, scopeFields, requestId)
+      if (write && request === sync.serial)
+        setRecovery(items => [...items, { ...write, status: 'unknown' }])
       if (request === sync.serial) onError(e.message || 'Check your connection and try again.')
       return null
     } finally {
       clearTimeout(timeout)
-      if (reading && sync.read === controller) sync.read = null
-      if (!reading) {
+      if (sync.read === controller) sync.read = null
+      if (!reading && request === sync.serial) {
         sync.writing = false
         if (sync.pending) {
           sync.pending = false
-          refresh()
+          refresh(true)
         }
       }
     }
   }
 
-  const reconcilePending = useEffectEvent(async (sessionViewer, me) => {
-    if (!sessionViewer || !me) return
+  const reconcilePending = useEffectEvent(async () => {
+    if (!viewer || !account || !actor) return
     const store = browserStorage()
-    retainOnlyAccount(store, sessionViewer, me)
-    const pending = listPending(store, sessionViewer, me)
-    if (!pending.length) {
-      setRecovery(null)
-      return
+    for (const item of listPending(store, account, actor)) {
+      const sync = lane.current
+      if (viewer !== sync.viewer || sync.writing) return
+      const result = await act('client.operationStatus', { requestId: item.requestId }, () => {})
+      if (viewer !== sync.viewer) return
+      const status = result?.committed ? 'succeeded'
+        : ['failed', 'refunded', 'partial_refund', 'pending'].includes(result?.effect) ? result.effect : 'unknown'
+      const outcome = { ...item, status, kind: result?.kind, paymentStatus: result?.paymentStatus }
+      if (status === 'failed' || status === 'refunded') clearScope(store, account, actor, item.scope)
+      setRecovery(items => [...items.filter(i => i.requestId !== item.requestId), outcome])
     }
-    const outcomes = []
-    for (const item of pending) {
-      const result = await act('client.operationStatus', { requestId: item.requestId, actor: me })
-      if (result?.committed) {
-        clearScope(store, sessionViewer, me, item.scope)
-        outcomes.push({ ...item, status: 'succeeded' })
-      } else if (result?.effect === 'failed') {
-        clearScope(store, sessionViewer, me, item.scope)
-        outcomes.push({ ...item, status: 'failed', paymentStatus: result.paymentStatus })
-      } else if (result?.recorded && result?.effect === 'none') {
-        outcomes.push({ ...item, status: 'orphan_record' })
-      } else {
-        outcomes.push({ ...item, status: 'unknown' })
-      }
-    }
-    const succeeded = outcomes.filter((o) => o.status === 'succeeded')
-    const failed = outcomes.filter((o) => o.status === 'failed')
-    const unknown = outcomes.filter((o) => o.status === 'unknown' || o.status === 'orphan_record')
-    if (succeeded.length)
-      toast(succeeded.length === 1
-        ? 'A previous payment or ledger change was already saved.'
-        : `${succeeded.length} previous changes were already saved.`)
-    if (failed.length === 1)
-      toast('A previous payment was declined or cancelled. Review checkout before trying again.')
-    else if (failed.length > 1)
-      toast(`${failed.length} previous payments did not succeed. Review checkout before trying again.`)
-    setRecovery(unknown.length ? { unknown } : null)
-    if (unknown.length === 1)
-      toast('One change may not have saved. Retry with the same form or refresh before starting a new payment.')
-    else if (unknown.length > 1)
-      toast(`${unknown.length} changes may not have saved. Review before paying again.`)
   })
 
-  function refresh() {
+  function refresh(force = false) {
     const sync = lane.current
-    if (document.hidden || sync.read) return
-    act('open', { since: sync.revision }, sync.viewer ? () => {} : setError)
+    if (document.hidden || sync.read || sync.writing) return
+    act('open', force ? {} : { since: sync.revision }, sync.viewer ? () => {} : setError)
   }
-  const wake = useEffectEvent(refresh)
+  const wake = useEffectEvent(event => {
+    if (!lane.current.writing)
+      refresh(!!event && recovery.some(item => ['pending', 'unknown'].includes(item.status)))
+  })
   const reconnect = useEffectEvent(() => {
     const sync = lane.current
     sync.read?.abort()
     sync.read = null
     sync.pending = false
-    reconciled.current = ''
     setError('')
     act('open', { since: sync.revision }, setError)
   })
   const invalidate = useEffectEvent(() => {
     const sync = lane.current
     sync.serial++
+    sync.generation++
     sync.read?.abort()
     sync.read = sync.viewer = sync.revision = undefined
-    sync.retry = null
-    reconciled.current = ''
-    clearAllFinancialPending()
     if (isBundledClient()) clearMobileSession()
     sync.writing = sync.pending = false
-    setRecovery(null)
+    setRecovery([])
     setSnapshot(null)
     resetPage()
     refresh()
   })
   useEffect(() => {
-    const key = snapshot?.viewer && snapshot?.state?.me ? `${snapshot.viewer}:${snapshot.state.me}` : ''
-    if (!key || reconciled.current === key) return
-    reconciled.current = key
-    reconcilePending(snapshot.viewer, snapshot.state.me)
-  }, [snapshot?.viewer, snapshot?.state?.me])
+    reconcilePending()
+  }, [viewer, actor, account, check])
   useEffect(() => {
     const sync = lane.current
     if ('BroadcastChannel' in window) {
@@ -228,11 +222,20 @@ export default function useSessionRefresh(toast, resetPage) {
     for (const event of events) window.addEventListener(event, wake)
     document.addEventListener('visibilitychange', wake)
     return () => {
+      sync.serial++
+      sync.read?.abort()
+      sync.read = sync.viewer = undefined
       sync.channel?.close()
       clearInterval(interval)
       for (const event of events) window.removeEventListener(event, wake)
       document.removeEventListener('visibilitychange', wake)
     }
   }, [])
-  return { s: snapshot?.state, viewer, error, recovery, act, reconnect, loading: !snapshot?.state && !error }
+  function acknowledge(requestId) {
+    const reviewed = recovery.find(item => item.requestId === requestId)
+    if (!reviewed || ['pending', 'unknown'].includes(reviewed.status)) return
+    clearScope(browserStorage(), account, actor, reviewed.scope)
+    setRecovery(items => items.filter(item => item.requestId !== requestId))
+  }
+  return { s: snapshot?.state, viewer, error, recovery, acknowledge, act, reconnect, loading: !snapshot?.state && !error }
 }

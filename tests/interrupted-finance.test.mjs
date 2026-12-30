@@ -49,12 +49,13 @@ async function api(user, type, fields = {}) {
 async function register(role) {
   const handle = `qa_${uuid().slice(0, 8)}`
   const email = `${handle}@example.invalid`
+  const password = uuid()
   const invite = await transaction(sql => issueInvite(sql, email))
   const data = await api(null, 'register', {
-    role, name: handle, handle, email, password: uuid(), adult: 'yes', invite: invite.token,
+    role, name: handle, handle, email, password, adult: 'yes', invite: invite.token,
   })
   assert.equal(data.state.stripe.mode, 'simulation')
-  return { id: data.state.me, token: data.mobileSession }
+  return { id: data.state.me, token: data.mobileSession, email, password, viewer: data.viewer }
 }
 
 // Remount the actual hook with a fresh React tree, retaining only device storage
@@ -62,7 +63,7 @@ async function register(role) {
 function device(t) {
   const values = new Map()
   const notices = [], requests = [], pending = []
-  let root, client, user, fault, deliver
+  let root, client, user, fault, deliver, decision
   const document = { nodeType: 9, addEventListener: noop, removeEventListener: noop }
   const window = {
     ...document, document, HTMLIFrameElement: class {}, __BACKPIECE_API_ORIGIN__: origin,
@@ -84,7 +85,7 @@ function device(t) {
     })
   }
   function App() {
-    client = useSessionRefresh(message => notices.push(message), noop)
+    client = useSessionRefresh(message => notices.push(message), noop, () => decision)
     return null
   }
 
@@ -108,6 +109,7 @@ function device(t) {
     }
     const response = await send()
     if (interrupt === 'lose') throw new Interruption('Response lost')
+    if (interrupt === 'truncate') return new Response('{', { status: 200 })
     return response
   }
   t.mock.method(globalThis, 'fetch', (...args) => {
@@ -141,14 +143,17 @@ function device(t) {
     }, failure)
     assert.equal(client.s?.me, user.id, notices.join('; '))
   }
-  async function submit(type, fields, failure) {
+  async function submit(type, fields, failure, choice = 'cancel') {
     const index = requests.length
+    decision = choice
     await run(async () => { await client.act(type, fields) }, { type, mode: failure })
     return requests.slice(index).find(r => r.type === type)
   }
   return {
     mount, submit, requests, notices, deliver: () => deliver(),
+    review: write => run(() => client.acknowledge(write.requestId)),
     get state() { return client.s },
+    outcome: write => client.recovery.find(item => item.requestId === write.requestId),
   }
 }
 
@@ -175,7 +180,11 @@ test('lost checkout replies reconcile the original operations and the $725 refer
   const roster = { artist: artist.id, studio: studio.id }
   await api(studio, 'business.studio.invite', { ...roster, kind: 'resident' })
   await api(artist, 'business.studio.accept', { ...roster, scheduling: true })
-  await api(artist, 'commercial.agreement', { studio: studio.id, model: 'percentage', basisPoints: 3000, tips: false })
+  await phone.mount(artist)
+  const agreement = await phone.submit('commercial.agreement', {
+    studio: studio.id, model: 'percentage', basisPoints: 3000, tips: false,
+  }, 'lose')
+  const grant = await phone.submit('commercial.grant', { agreement: agreement.result.id, enabled: true }, 'lose')
   await api(buyer, 'stripe.pay', { ...payment(id, 'deposit', 20000, 0), requestId: uuid() })
   const { state } = await api(artist, 'project.offer', { id, minutes: 180, amount: 450 })
   const offer = state.projects[0].offers[0].id
@@ -191,7 +200,7 @@ test('lost checkout replies reconcile the original operations and the $725 refer
     paymentCents: 35000, tipCents: 10000, receipt: true,
   }), 'lose')
   await phone.mount(artist)
-  for (const write of [block, supplies, session]) {
+  for (const write of [agreement, grant, block, supplies, session]) {
     assert.equal(write.status, 200)
     assert.ok(phone.requests.some(r => r.type === 'client.operationStatus' &&
       r.requestId === write.requestId && r.result?.committed), `missing original ${write.type} confirmation`)
@@ -264,15 +273,134 @@ test('switching artists isolates pending work without making a lost manual tip r
   await phone.mount(artist, 'offline')
   await phone.submit('finance.record', tip)
   assert.deepEqual((await read()).projects[0].ledger.map(line => line.tipCents), [10000])
+  const login = await api(other, 'login', { email: artist.email, password: artist.password })
+  assert.notEqual(login.viewer, artist.viewer)
+  const returned = { id: artist.id, token: login.mobileSession }
+  await phone.mount(returned)
+  assert.equal(phone.outcome(first).status, 'succeeded')
+  await phone.mount(returned)
+  assert.equal(await phone.submit('finance.record', tip), undefined)
+  assert.deepEqual((await read()).projects[0].ledger.map(line => line.tipCents), [10000])
+  assert.equal(phone.requests.filter(r => r.type === 'finance.record').length, 1)
+  await phone.review(first)
+  await phone.mount(returned)
+  assert.equal(phone.outcome(first), undefined)
+  const second = await phone.submit('finance.record', { ...tip, amountCents: 700 })
+  assert.notEqual(second.requestId, first.requestId)
+  assert.deepEqual((await read()).projects[0].ledger.map(line => line.tipCents), [10000, 700])
 })
 
 test('a recorded decline is not a saved payment', async t => {
   const { buyer, id, phone } = await fixture(t)
   await phone.mount(buyer)
   const decline = payment(id, 'hours', 18000, 0, { minutes: 60, scenario: 'decline' })
-  await phone.submit('stripe.pay', decline, 'lose')
+  const first = await phone.submit('stripe.pay', decline, 'lose')
   await phone.mount(buyer)
   assert.equal(phone.state.stripe.payments[0].status, 'failed')
   assert.equal(phone.state.projects[0].balance, 0)
+  assert.equal(phone.outcome(first).status, 'failed')
   assert.doesNotMatch(phone.notices.join('\n'), /already saved|payment (was )?successful/i)
+  const purchase = await phone.submit('stripe.pay', { ...decline, scenario: 'success' })
+  assert.notEqual(purchase.requestId, first.requestId)
+  assert.equal(phone.state.projects[0].balance, 60)
+})
+
+test('an undelivered block cannot borrow the result of a different sale', async t => {
+  const { buyer, id, phone, read } = await fixture(t)
+  await phone.mount(buyer)
+  const first = await phone.submit('stripe.pay', payment(id, 'hours', 18000, 0, { minutes: 60 }), 'delay')
+  await phone.mount(buyer)
+  assert.equal(phone.outcome(first).status, 'unknown')
+  const block = payment(id, 'hours', 36000, 0, { minutes: 120 })
+  assert.equal(await phone.submit('stripe.pay', block), undefined)
+  const next = await phone.submit('stripe.pay', block, 'lose', 'new')
+  assert.notEqual(first.requestId, next.requestId)
+  const late = await phone.deliver()
+  assert.equal(late.status, 400)
+  assert.match((await late.json()).error, /payments changed/i)
+  await phone.mount(buyer)
+  assert.equal(phone.outcome(first).status, 'unknown')
+  assert.equal(phone.outcome(next).status, 'succeeded')
+  assert.equal((await read()).projects[0].balance, 120)
+  const another = await phone.submit('stripe.pay', { ...block, version: 1 }, null, 'new')
+  assert.notEqual(another.requestId, next.requestId)
+  assert.equal((await read()).projects[0].balance, 240)
+})
+
+test('two expenses can settle independently; refresh looks up both without submitting either', async t => {
+  const { artist, id, phone, read } = await fixture(t)
+  await phone.mount(artist)
+  const original = await phone.submit('commercial.expense', expense(id), 'delay')
+  await phone.mount(artist, 'offline')
+  const other = { ...expense(id), vendor: 'Other supplier', amountCents: 2500 }
+  assert.equal(await phone.submit('commercial.expense', other), undefined)
+  const second = await phone.submit('commercial.expense', other, 'lose', 'new')
+  assert.notEqual(original.requestId, second.requestId)
+  assert.doesNotMatch(localStorage.getItem('backpiece.pending-operations'), /Other supplier|amountCents|vendor/)
+  assert.equal((await phone.deliver()).status, 200)
+  assert.equal(await phone.submit('commercial.expense', expense(id), null, 'refresh'), undefined)
+  for (const item of [original, second]) assert.equal(phone.outcome(item).status, 'succeeded')
+  assert.equal(phone.requests.filter(r => r.type === 'commercial.expense').length, 2)
+  assert.deepEqual((await read()).commercial.expenses.map(e => e.amountCents).sort(), [2500, 7500])
+})
+
+test('refund, fully refunded purchase and saved offer report their own effects', async t => {
+  const { artist, buyer, id, phone } = await fixture(t)
+  await phone.mount(buyer)
+  const paid = await phone.submit('stripe.pay', payment(id, 'hours', 18000, 0, { minutes: 60 }), 'lose')
+  await phone.mount(artist)
+  const refund = await phone.submit('stripe.refund', {
+    payment: paid.result.payment, amountCents: 18000, refundedCents: 0,
+  }, 'lose')
+  const offer = await phone.submit('project.offer', { id, amount: 150, minutes: 60 }, 'lose')
+  await phone.mount(artist)
+  assert.equal(phone.state.projects[0].balance, 0)
+  assert.equal(phone.outcome(refund).kind, 'refund')
+  assert.equal(phone.outcome(refund).status, 'succeeded')
+  assert.equal(phone.outcome(offer).kind, 'offer')
+  assert.equal(phone.outcome(offer).status, 'succeeded')
+  assert.equal((await api(buyer, 'client.operationStatus', { requestId: refund.requestId })).result.effect, 'none')
+  await phone.mount(buyer)
+  assert.equal(phone.outcome(paid).status, 'refunded')
+})
+
+test('a flash hold is pending, separate designs do not conflict and confirmation resolves both IDs', async t => {
+  const demo = await api(null, 'open')
+  const user = { id: demo.state.me, token: demo.mobileSession }
+  const phone = device(t)
+  await phone.mount(user)
+  const posts = phone.state.posts.filter(p => p.kind === 'flash' && p.deposit > 0 && !p.claimedBy)
+  const reserve = post => phone.submit('stripe.pay', {
+    post: post.id, mode: 'simulation', purpose: 'flashDeposit', priceCents: Math.round(post.price * 100),
+    amountCents: Math.round(post.deposit * 100), placement: 'Arm', description: 'Synthetic',
+  }, 'lose')
+  const hold = await reserve(posts[0])
+  await phone.mount(user)
+  assert.equal(phone.outcome(hold).status, 'pending')
+  const other = await reserve(posts[1])
+  assert.notEqual(hold.requestId, other.requestId)
+  const confirmation = await phone.submit('stripe.confirm', { payment: hold.result.payment }, 'lose')
+  await phone.submit('open')
+  for (const item of [hold, confirmation]) assert.equal(phone.outcome(item).status, 'succeeded')
+  assert.equal(phone.outcome(other).status, 'pending')
+  const cancel = await phone.submit('stripe.cancel', { payment: other.result.payment }, 'lose')
+  await phone.mount(user)
+  assert.equal(phone.outcome(other).status, 'failed')
+  assert.equal(phone.outcome(cancel).kind, 'cancellation')
+})
+
+test('truncated success preserves the last snapshot, while definitive validation does not stay pending', async t => {
+  const { artist, id, phone } = await fixture(t)
+  await phone.mount(artist)
+  const fields = { id, method: 'cash', tipCents: 700, ledgerSize: 0 }
+  const lost = await phone.submit('project.collect', fields, 'truncate')
+  assert.equal(phone.state.me, artist.id)
+  assert.equal(phone.outcome(lost).status, 'unknown')
+  await phone.submit('open')
+  assert.equal(phone.outcome(lost).status, 'succeeded')
+  assert.deepEqual(phone.state.projects[0].ledger.map(e => e.tipCents), [700])
+  const stale = await phone.submit('project.collect', fields, null, 'new')
+  assert.equal(stale.status, 400)
+  await phone.mount(artist)
+  assert.equal(phone.outcome(stale), undefined)
 })

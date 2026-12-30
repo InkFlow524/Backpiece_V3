@@ -5,7 +5,9 @@ import { isBundledClient } from '../lib/client-api.mjs'
 
 export default function SessionBanner() {
   const { recovery, reconnect } = useApp()
-  const unknown = recovery?.unknown?.length || 0
+  const unknown = Array.isArray(recovery)
+    ? recovery.filter((item) => item.status === 'unknown').length
+    : 0
   if (!unknown) return null
   return (
     <div className="bp-session-banner stack" role="status">

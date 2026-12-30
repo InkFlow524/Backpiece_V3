@@ -80,6 +80,17 @@ export function assertLocalReleaseBundle(env = process.env) {
   assertReleaseHybridReady(env)
 }
 
+export function assertArchivedHybridPlist(info, config) {
+  requireValue(String(info.BackpieceBundleMode || '').toLowerCase() === 'local',
+    'Release archive must set BackpieceBundleMode=local (bundled UI only).')
+  requireValue(!String(info.BackpieceHost || '').trim(),
+    'Release archive must leave BackpieceHost empty so the app does not fall back to a remote web UI.')
+  const configured = (config.apiBase || `https://${config.host}`).replace(/\/$/, '')
+  const embedded = String(info.BackpieceAPIBase || '').replace(/\/$/, '')
+  requireValue(embedded && embedded === configured,
+    `Archived BackpieceAPIBase (${embedded || '(empty)'}) must match configured release API (${configured}).`)
+}
+
 export function archiveArgs({ host, bundle, team, version, build, apiBase = '' }, archive) {
   return ['-project', project, '-scheme', 'Backpiece', '-configuration', 'Release',
     '-destination', 'generic/platform=iOS', '-archivePath', archive,
@@ -196,7 +207,7 @@ export function release({ action, internalOnly, provision, audience }, dir, conf
       '-exportPath', upload && internal ? join(dir, 'internal') : exported, '-exportOptionsPlist', plist)
   }
   const hybridEnv = { ...process.env, BACKPIECE_API_BASE: config.apiBase, BACKPIECE_API_HOST: config.host }
-  const guard = tools.assertHybridReady ?? (() => assertReleaseHybridReady(hybridEnv))
+  const guard = tools.assertHybridReady ?? (() => assertLocalReleaseBundle(hybridEnv))
   const archivedWeb = tools.assertArchivedWeb ?? assertArchivedAppContainsWeb
   if (action === 'archive') {
     guard()
@@ -207,7 +218,9 @@ export function release({ action, internalOnly, provision, audience }, dir, conf
     const names = readdirSync(apps).filter(name => name.endsWith('.app'))
     requireValue(names.length === 1, 'Expected a single archived application.')
     const appPath = join(apps, names[0])
-    checkApp(tools.readPlist(join(appPath, 'Info.plist')), config)
+    const plist = tools.readPlist(join(appPath, 'Info.plist'))
+    checkApp(plist, config)
+    assertArchivedHybridPlist(plist, config)
     archivedWeb(appPath)
     distribute({ upload: false, internalOnly: false })
     writeFileSync(archived, fingerprint(dir, config), { flag: 'wx' })

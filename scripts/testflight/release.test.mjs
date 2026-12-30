@@ -5,7 +5,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { archiveArgs, assertUploadPath, checkApp, exportOptions, operation, release, settings } from './release.mjs'
+import {
+  archiveArgs,
+  assertArchivedHybridPlist,
+  assertUploadPath,
+  checkApp,
+  exportOptions,
+  operation,
+  release,
+  settings,
+} from './release.mjs'
 
 const env = {
   BACKPIECE_HOST: 'fixture.backpiece.com',
@@ -23,15 +32,38 @@ const info = {
 test('release archive uses local bundle without a second public web host', () => {
   const args = archiveArgs({ ...config, apiBase: 'https://api.fixture.example' }, '/tmp/x.xcarchive')
   assert.ok(args.includes('BACKPIECE_BUNDLE_MODE=local'))
-  assert.ok(args.includes('BACKPIECE_HOST='))
+  const hostFlag = args.find((a) => a.startsWith('BACKPIECE_HOST='))
+  assert.ok(hostFlag)
+  assert.equal(hostFlag, 'BACKPIECE_HOST=')
   assert.ok(args.some(a => a.startsWith('BACKPIECE_API_BASE=')))
+})
+
+test('archived plist must use local UI and match configured API base', () => {
+  const cfg = { ...config, apiBase: 'https://api.fixture.example' }
+  assert.doesNotThrow(() => assertArchivedHybridPlist({
+    BackpieceBundleMode: 'local',
+    BackpieceHost: '',
+    BackpieceAPIBase: 'https://api.fixture.example',
+  }, cfg))
+  assert.throws(() => assertArchivedHybridPlist({
+    BackpieceBundleMode: 'local',
+    BackpieceHost: 'fixture.backpiece.com',
+    BackpieceAPIBase: 'https://api.fixture.example',
+  }, cfg), /remote web UI/i)
+  assert.throws(() => assertArchivedHybridPlist({
+    BackpieceBundleMode: 'local',
+    BackpieceHost: '',
+    BackpieceAPIBase: 'https://wrong.example',
+  }, cfg), /BackpieceAPIBase/)
 })
 
 test('rejects malformed settings, simulator builds, and unsafe flags', () => {
   for (const host of ['', 'http://site.com', 'localhost', '127.0.0.1', 'a.local', 'a..com', 'test.com:80', 'a.com/path', 'a.com?q', 'example.com']) {
     assert.throws(() => settings({ ...env, BACKPIECE_HOST: host }), /BACKPIECE_HOST/)
   }
-  for (const key of Object.keys(env)) assert.throws(() => settings({ ...env, [key]: '' }))
+  for (const key of ['BACKPIECE_HOST', 'PRODUCT_BUNDLE_IDENTIFIER', 'DEVELOPMENT_TEAM', 'CURRENT_PROJECT_VERSION', 'MARKETING_VERSION']) {
+    assert.throws(() => settings({ ...env, [key]: '' }))
+  }
   for (const patch of [{ UIDeviceFamily: [1] }, { DTPlatformName: 'iphonesimulator' }, { CFBundleVersion: '43' }]) {
     assert.throws(() => checkApp({ ...info, ...patch }, config))
   }
@@ -68,8 +100,14 @@ function fixture(t) {
   const dir = join(tmp, 'build')
   const ipa = join(dir, 'export/Backpiece.ipa')
   const calls = []
+  const hybridPlist = {
+    ...info,
+    BackpieceBundleMode: 'local',
+    BackpieceHost: '',
+    BackpieceAPIBase: config.apiBase || `https://${config.host}`,
+  }
   const tools = {
-    readPlist: () => info,
+    readPlist: () => hybridPlist,
     run(...args) {
       calls.push(args)
       if (args.at(-1) === 'archive') {

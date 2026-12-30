@@ -19,7 +19,7 @@ function fixture() {
   s.notifications = []
   const upload = (id, owner = 'artist', purpose = 'image') => {
     const src = `/api/media/${id}`
-    s.uploads.push({ id, owner, src, purpose })
+    s.uploads.push({ id, owner, src, purpose, publicApproved: purpose === 'receipt' ? undefined : true })
     return src
   }
   const frame = (id, kind, author = 'artist', draft = false) => ({

@@ -290,10 +290,7 @@ test('approved deletion erases the member account from the network', async () =>
     await saveNetwork(sql, 'public', s)
   })
   await leaving.act('account.delete', { current: deletion.password })
-  await admin.act('open')
-  const req = admin.state.privacy.deletions.find((r) => r.owner === leaving.id)
-  await admin.act('privacy.reviewDeletion', { id: req.id })
-  await admin.act('privacy.completeDeletion', { id: req.id })
+  await leaving.act('account.erase', { current: deletion.password })
   assert.equal(await published('profile', handle), null)
   assert.equal(await published('profile', deletion.handle), null)
   await assert.rejects(

@@ -110,8 +110,38 @@ export function assertArchivedAppContainsWeb(appPath, { minBytes = 400_000 } = {
   return { bytes, folder }
 }
 
+function normalizeApiOrigin(url) {
+  if (!url || typeof url !== 'string') return ''
+  try {
+    const trimmed = url.trim().replace(/\/$/, '')
+    return new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`).origin
+  } catch {
+    return ''
+  }
+}
+
+/** Committed BackpieceWeb must target the same API origin as the Release archive (no stale loopback embed). */
+export function assertBundledApiOriginMatches(env = process.env) {
+  const expected = parseReleaseApiBase(env)
+  requireValue(expected, 'Set BACKPIECE_API_BASE or BACKPIECE_API_HOST for Release.')
+  const manifest = join(webRoot, 'bundle.json')
+  requireValue(existsSync(manifest), 'Missing ios/BackpieceWeb/bundle.json — run npm run mobile:bundle after npm run build.')
+  let apiOrigin
+  try {
+    apiOrigin = JSON.parse(readFileSync(manifest, 'utf8')).apiOrigin
+  } catch {
+    throw Error('ios/BackpieceWeb/bundle.json is invalid JSON.')
+  }
+  requireValue(typeof apiOrigin === 'string' && apiOrigin.trim(), 'bundle.json missing apiOrigin.')
+  requireValue(
+    normalizeApiOrigin(apiOrigin) === normalizeApiOrigin(expected),
+    `Bundled API origin (${apiOrigin}) does not match configured release API (${expected}). Re-run mobile:bundle with that API base.`,
+  )
+}
+
 export function assertReleaseHybridReady(env = process.env) {
   assertSourceBackpieceWeb()
   assertReleaseApiNotLoopback(env)
   assertXcodeProjectEmbedsWeb()
+  assertBundledApiOriginMatches(env)
 }

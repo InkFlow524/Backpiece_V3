@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { AppContext, Avatar, Modal, Tabs, useApp } from './ui'
 import useSessionRefresh from './useSessionRefresh'
+import { FinancialRecovery, useFinancialDecision } from './FinancialRecovery'
 import { isBundledClient } from '../lib/client-api.mjs'
 import { ApplePushSync } from './ApplePush'
 import SessionBanner, { OfflineBanner } from './SessionBanner'
@@ -410,7 +411,7 @@ function Header() {
     </>
   )
 }
-function Shell() {
+function Shell({ financialRecovery }) {
   useKeyboardViewport()
   const { me, go, page, id, modal, open } = useApp()
   const close = () => open('')
@@ -435,6 +436,7 @@ function Shell() {
       <Header />
       <main>
         <div key={page + '/' + id + '/' + me.id} className={'content page-' + page}>
+          {financialRecovery}
           <Screen />
         </div>
       </main>
@@ -452,11 +454,13 @@ export default function Page() {
     [notice, show] = useState(''),
     [modal, open] = useState('')
   const timer = useRef()
-  const { s, viewer, act, error, recovery, reconnect } = useSessionRefresh(toast, () => {
+  const decision = useFinancialDecision()
+  const { s, viewer, act, error, recovery, acknowledge, reconnect } = useSessionRefresh(toast, () => {
+    decision.cancel()
     show('')
     setRoute('feed')
     go('feed')
-  })
+  }, decision.ask)
   const [page, rawId = ''] = route.split('/')
   let id = rawId
   try {
@@ -518,7 +522,8 @@ export default function Page() {
       <ApplePushSync />
       <OfflineBanner />
       <SessionBanner />
-      <Shell />
+      <Shell financialRecovery={<FinancialRecovery items={recovery} acknowledge={acknowledge} refresh={() => act('open')} />} />
+      {decision.dialog}
       {notice && (
         <div
           role="status"
