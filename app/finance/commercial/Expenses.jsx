@@ -56,18 +56,32 @@ function Add({ category, project, close, saved }) {
   </Modal>
 }
 
+function ReceiptViewer({ src, alt, close }) {
+  return <Modal title="Receipt" onClose={close}>
+    <div className="cm stack">
+      <BpImg className="cm-photo" src={src} alt={alt} />
+      <button type="button" className="btn" onClick={close}>Back to expense details</button>
+    </div>
+  </Modal>
+}
+
 function Detail({ expense, close }) {
   const state = useAction()
   const { s } = useApp()
+  const [viewing, setViewing] = useState(false)
   const project = s.projects.find(p => p.id === expense.project)
+  const receiptAlt = `Private receipt from ${expense.vendor}`
+  if (viewing && expense.receipt) {
+    return <ReceiptViewer src={expense.receipt} alt={receiptAlt} close={() => setViewing(false)} />
+  }
   return <Modal title="Expense details" onClose={close}>
     <div className="cm stack">
       <div className="between"><h3>{expense.vendor}</h3><strong>{money(expense.amountCents)}</strong></div>
       <p>{day(expense.created)} · {expense.category}{project && ` · ${project.title}`}</p>
       {expense.note && <p>{expense.note}</p>}
-      {expense.receipt && <a href={expense.receipt} target="_blank" rel="noreferrer">
-        <BpImg className="cm-photo" src={expense.receipt} alt={`Private receipt from ${expense.vendor}`} />
-      </a>}
+      {expense.receipt && <button type="button" className="cm-receipt" onClick={() => setViewing(true)}>
+        <BpImg className="cm-photo" src={expense.receipt} alt={receiptAlt} />
+      </button>}
       {expense.cadence !== 'once' && <p className="muted">
         {expense.ended ? `Ended ${expense.ended}` : `Repeats ${expense.cadence} until stopped.`}
       </p>}

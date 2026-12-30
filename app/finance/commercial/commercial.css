@@ -133,6 +133,14 @@
   max-height: 55dvh;
   object-fit: contain;
 }
+.cm-receipt {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
 .cm-paper {
   background: #faf9f6;
   color: #161615;
