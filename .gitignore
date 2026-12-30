@@ -9,5 +9,7 @@ artifacts
 ios/**/xcuserdata/
 ios/**/DerivedData/
 ios/build/
+ios/BackpieceWeb/*
+!ios/BackpieceWeb/README.md
 ios/.swiftpm/
 *.xcuserstate

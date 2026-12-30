@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { isBundledClient, resolveApiUrl } from '../lib/client-api.mjs'
 
 // One request lane for the existing API. Reads are disposable; writes are
 // never cancelled or replayed. Keep all viewer data and retry IDs in memory.
@@ -33,11 +34,13 @@ export default function useSessionRefresh(toast, resetPage) {
           sync.retry = { fingerprint, requestId: crypto.randomUUID() }
         payload.requestId = sync.retry.requestId
       }
-      const response = await fetch('/api', {
+      const response = await fetch(resolveApiUrl('/api'), {
         method: 'POST',
         signal: controller?.signal,
+        credentials: isBundledClient() ? 'include' : 'same-origin',
         headers: {
           'X-Backpiece': '1',
+          ...(isBundledClient() ? { 'X-Backpiece-Client': 'mobile' } : {}),
           ...(!reading && viewer ? { 'X-Backpiece-Viewer': viewer } : {}),
           ...(type === 'upload' ? {} : { 'Content-Type': 'application/json' }),
         },

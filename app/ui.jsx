@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, ImagePlus, X, LoaderCircle, Check } from 'lucide-react'
 import { prepareUpload } from './images.mjs'
+import { resolveApiUrl } from '../lib/client-api.mjs'
 
 import { AppContext, useApp } from './context.jsx'
 export { AppContext, useApp }
@@ -9,7 +10,7 @@ export function Avatar({ user, size = 40 }) {
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.35 }}>
       {user?.avatar ? (
-        <img src={user.avatar} alt="" />
+        <img src={resolveApiUrl(user.avatar)} alt="" />
       ) : (
         user?.name
           ?.split(' ')
@@ -116,7 +117,7 @@ export function Upload({ value, onChange, label = 'Add a photo', purpose, onBusy
   return <>
     <div className={'upload ' + (value ? 'filled' : '')}>
       <label>
-        {value && <img src={value} alt={label} />}
+        {value && <img src={resolveApiUrl(value)} alt={label} />}
         <span className="row">
           {loading ? <LoaderCircle className="spin" /> : <ImagePlus size={21} />}
           {loading ? 'Uploading…' : label}

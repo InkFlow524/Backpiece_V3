@@ -9,7 +9,13 @@ Source of truth: committed `ios/Backpiece.xcodeproj` (regenerate with `xcodegen 
 | Configuration | Host |
 | --- | --- |
 | Debug (simulator) | `http://127.0.0.1:3000` when `BACKPIECE_HOST` is empty |
-| Release | **Required** exact public DNS hostname in `BACKPIECE_HOST` (no scheme, port, or path). App fails closed when missing or invalid. |
+| Release (remote) | **Required** exact public DNS hostname in `BACKPIECE_HOST` (no scheme, port, or path). App fails closed when missing or invalid. |
+| Release (local hybrid) | Set `BACKPIECE_BUNDLE_MODE=local`, `BACKPIECE_API_HOST` to the API hostname, and embed `ios/BackpieceWeb` from `npm run mobile:bundle` (after `npm run build`). UI loads from the app bundle; API traffic uses cross-origin `POST /api` with session cookies on the API host. |
+
+```bash
+BACKPIECE_API_HOST='api.example.com' npm run mobile:bundle
+xcodebuild ... BACKPIECE_BUNDLE_MODE=local BACKPIECE_API_HOST='api.example.com' ...
+```
 
 Icons: `node ios/icons.mjs` (optional; assets are committed).
 

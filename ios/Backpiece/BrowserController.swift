@@ -50,23 +50,16 @@ final class BrowserController: UIViewController, WKNavigationDelegate {
 
     private func load() {
         guard let origin else {
-            fail("Backpiece needs a configured HTTPS host. Contact the app provider.", canRetry: false)
+            fail("Backpiece needs a configured host or bundled workspace. Contact the app provider.", canRetry: false)
             return
         }
         loading()
         if let webView {
-            webView.load(URLRequest(url: destination ?? origin.url))
+            load(into: webView, origin: origin)
             return
         }
-        // Install the network allowlist before creating or loading any web content.
-        WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: "Backpiece-\(origin.storeID)", encodedContentRuleList: origin.requestRules
-        ) { [weak self] rules, _ in
+        let finish: (WKWebViewConfiguration) -> Void = { [weak self] configuration in
             guard let self else { return }
-            guard let rules else { return self.fail("Couldn’t prepare a secure connection.") }
-            let configuration = WKWebViewConfiguration()
-            configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: origin.storeID)
-            configuration.userContentController.add(rules)
             configuration.userContentController.addScriptMessageHandler(
                 NativeActions(browser: self, origin: origin), contentWorld: .page, name: "backpiece")
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -74,20 +67,43 @@ final class BrowserController: UIViewController, WKNavigationDelegate {
             let browser = WKWebView(frame: self.view.bounds, configuration: configuration)
             browser.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             browser.navigationDelegate = self
-            browser.allowsBackForwardNavigationGestures = true
+            browser.allowsBackForwardNavigationGestures = !origin.isLocalBundle
             browser.allowsLinkPreview = false
             browser.isOpaque = false
             browser.backgroundColor = UIColor(resource: .ink)
             browser.underPageBackgroundColor = UIColor(resource: .ink)
-            // CSS owns safe areas and keyboard insets. Leave Pencil pointer input,
-            // Scribble, Password AutoFill and native file inputs to WebKit.
             browser.scrollView.contentInsetAdjustmentBehavior = .never
             browser.scrollView.bounces = false
             browser.isHidden = true
             browser.accessibilityIdentifier = "backpiece.web"
             self.webView = browser
             self.view.addSubview(browser)
-            browser.load(URLRequest(url: self.destination ?? origin.url))
+            self.load(into: browser, origin: origin)
+        }
+        if let rulesJSON = origin.requestRules {
+            WKContentRuleListStore.default().compileContentRuleList(
+                forIdentifier: "Backpiece-\(origin.storeID)", encodedContentRuleList: rulesJSON
+            ) { [weak self] rules, _ in
+                guard let self else { return }
+                guard let rules else { return self.fail("Couldn’t prepare a secure connection.") }
+                let configuration = WKWebViewConfiguration()
+                configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: origin.storeID)
+                configuration.userContentController.add(rules)
+                finish(configuration)
+            }
+        } else {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: origin.storeID)
+            finish(configuration)
+        }
+    }
+
+    private func load(into webView: WKWebView, origin: Origin) {
+        if let root = origin.bundleRoot {
+            let index = destination ?? origin.url
+            webView.loadFileURL(index, allowingReadAccessTo: root)
+        } else {
+            webView.load(URLRequest(url: destination ?? origin.url))
         }
     }
 
@@ -149,6 +165,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if origin?.isLocalBundle == true, response.isForMainFrame, response.response.url?.isFileURL == true {
+            decisionHandler(.allow)
+            return
+        }
         guard let http = response.response as? HTTPURLResponse, origin?.allows(http.url) == true else {
             decisionHandler(.cancel)
             if response.isForMainFrame { fail() }

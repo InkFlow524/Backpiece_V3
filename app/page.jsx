@@ -28,7 +28,9 @@ import {
 } from 'lucide-react'
 import { AppContext, Avatar, Modal, Tabs, useApp } from './ui'
 import useSessionRefresh from './useSessionRefresh'
+import { isBundledClient } from '../lib/client-api.mjs'
 import { ApplePushSync } from './ApplePush'
+import Connectivity from './Connectivity'
 import dynamic from 'next/dynamic'
 import Wordmark from './Wordmark'
 import Privacy, { InfoLinks, InviteField } from './Privacy'
@@ -487,7 +489,7 @@ export default function Page() {
     }
     navigate()
     window.addEventListener('hashchange', navigate)
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+    if (!isBundledClient() && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
     return () => {
       window.removeEventListener('hashchange', navigate)
     }
@@ -511,6 +513,7 @@ export default function Page() {
   return (
     <AppContext.Provider key={viewer} value={{ s, me, page, id, go, act, toast, modal, open }}>
       <ApplePushSync />
+      <Connectivity />
       <Shell />
       {notice && (
         <div

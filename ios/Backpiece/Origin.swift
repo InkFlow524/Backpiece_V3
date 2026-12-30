@@ -3,23 +3,48 @@ import Foundation
 
 /// One authority, chosen by the build, never by a link, cookie or script.
 struct Origin {
+    /// Main workspace URL (remote HTTPS origin or bundled index.html).
     let url: URL
+    /// API host for cross-origin requests from a local bundle (`BackpieceAPIHost`).
+    let apiURL: URL?
+  /// Bundle resource root when `BackpieceBundleMode` is `local`.
+    let bundleRoot: URL?
+
+    var isLocalBundle: Bool { bundleRoot != nil }
 
     static var configured: Origin? {
         #if DEBUG
         if let test = ProcessInfo.processInfo.environment["BACKPIECE_TEST_HOST"] {
             if test == "missing" { return nil }
-            if let url = URL(string: test), url.scheme != nil, url.host != nil { return Origin(url: url) }
+            if let url = URL(string: test), url.scheme != nil, url.host != nil { return Origin(remote: url) }
         }
         #endif
+        let mode = (Bundle.main.object(forInfoDictionaryKey: "BackpieceBundleMode") as? String ?? "").lowercased()
+        if mode == "local" {
+            return localBundle()
+        }
         let host = Bundle.main.object(forInfoDictionaryKey: "BackpieceHost") as? String ?? ""
         #if DEBUG && targetEnvironment(simulator)
-        if host.isEmpty { return Origin(url: URL(string: "http://127.0.0.1:3000/")!) }
+        if host.isEmpty { return Origin(remote: URL(string: "http://127.0.0.1:3000/")!) }
         #endif
-        return Origin(host: host)
+        guard let remote = Origin(host: host) else { return nil }
+        return Origin(remote: remote.url)
     }
 
-    private init(url: URL) { self.url = url }
+    private init(remote url: URL, apiURL: URL? = nil, bundleRoot: URL? = nil) {
+        self.url = url
+        self.apiURL = apiURL
+        self.bundleRoot = bundleRoot
+    }
+
+  private static func localBundle() -> Origin? {
+        let apiHost = Bundle.main.object(forInfoDictionaryKey: "BackpieceAPIHost") as? String ?? ""
+        guard let api = Origin(host: apiHost) else { return nil }
+        guard let folder = Bundle.main.url(forResource: "BackpieceWeb", withExtension: nil) else { return nil }
+        let index = folder.appendingPathComponent("index.html")
+        guard FileManager.default.fileExists(atPath: index.path) else { return nil }
+        return Origin(remote: index, apiURL: api.url, bundleRoot: folder)
+    }
 
     init?(host: String) {
         let labels = host.split(separator: ".", omittingEmptySubsequences: false)
@@ -30,9 +55,11 @@ struct Origin {
               !["example.com", "example.org", "example.net"].contains(labels.suffix(2).joined(separator: ".").lowercased()),
               let url = URL(string: "https://\(host.lowercased())/") else { return nil }
         self.url = url
+        self.apiURL = nil
+        self.bundleRoot = nil
     }
 
-    var port: Int { url.port ?? 443 }
+    var port: Int { url.port ?? (url.scheme == "https" ? 443 : 80) }
 
     func matches(scheme: String, host: String, port: Int?) -> Bool {
         scheme.lowercased() == url.scheme && host.lowercased() == url.host &&
@@ -40,26 +67,36 @@ struct Origin {
     }
 
     func allows(_ target: URL?) -> Bool {
-        guard let target, target.user == nil, target.password == nil,
-              let host = target.host, let scheme = target.scheme else { return false }
+        guard let target, target.user == nil, target.password == nil else { return false }
+        if let bundleRoot, target.scheme == "file" {
+            return target.standardizedFileURL.path.hasPrefix(bundleRoot.standardizedFileURL.path)
+        }
+        if let apiURL, let host = target.host, let scheme = target.scheme,
+           apiURL.host == host.lowercased(), scheme.lowercased() == "https" {
+            return true
+        }
+        guard let host = target.host, let scheme = target.scheme else { return false }
+        if url.scheme == "file" { return false }
         return matches(scheme: scheme, host: host, port: target.port)
     }
 
     func resolve(_ value: String) -> URL? {
-        guard !value.isEmpty, value.utf8.count <= 4096, !value.contains("\\"),
-              let result = URL(string: value, relativeTo: url)?.absoluteURL, allows(result)
-        else { return nil }
+        guard !value.isEmpty, value.utf8.count <= 4096, !value.contains("\\") else { return nil }
+        if value.hasPrefix("https://"), let apiURL, let absolute = URL(string: value),
+           allows(absolute) { return absolute }
+        guard let result = URL(string: value, relativeTo: url.scheme == "file" ? url.deletingLastPathComponent() : url)?
+            .standardized, allows(result) else { return nil }
         return result
     }
 
-    // Distinct persistent stores prevent a rebuild for another authority (including
-    // a different subdomain) from inheriting WebKit state or domain cookies.
     var storeID: UUID {
-        let bytes = SHA256.hash(data: Data(url.absoluteString.utf8))
+        let key = [url.absoluteString, apiURL?.absoluteString ?? ""].joined(separator: "|")
+        let bytes = SHA256.hash(data: Data(key.utf8))
         return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
     }
 
-    var requestRules: String {
+    var requestRules: String? {
+        guard !isLocalBundle else { return nil }
         let host = url.host!.replacingOccurrences(of: ".", with: "[.]")
         let authority = url.scheme == "https" ? "https://\(host)(:443)?" : "http://\(host):\(port)"
         let hotReload = url.scheme == "http" ? """

@@ -4,6 +4,10 @@
 <dict>
 	<key>BackpieceHost</key>
 	<string>$(BACKPIECE_HOST)</string>
+	<key>BackpieceAPIHost</key>
+	<string>$(BACKPIECE_API_HOST)</string>
+	<key>BackpieceBundleMode</key>
+	<string>$(BACKPIECE_BUNDLE_MODE)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>
